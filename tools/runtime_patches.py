@@ -129,9 +129,22 @@ static u32 get_entry_type_watched(void *out, const char *path) {
     char clean[512];
     const char *use = path;
     if (path) {
-        int has_bs = 0;
-        for (u32 k = 0; path[k]; k++)
-            if (path[k] == '\\\\') { has_bs = 1; break; }
+        int seen_colon = 0, bad_char = 0, has_bs = 0;
+        for (u32 k = 0; path[k]; k++) {
+            const char c = path[k];
+            if (c == '\\\\') has_bs = 1;
+            if (c == ':') {
+                if (seen_colon) bad_char = 1;
+                seen_colon = 1;
+            } else if (seen_colon && (c == '*' || c == '?' || c == '<' || c == '>' || c == '|' || c == '"')) {
+                bad_char = 1;
+            }
+        }
+        if (bad_char) {
+            static u32 bad_logged;
+            if (bad_logged++ < 8) nx2_log("[save] GetEntryType('%s') has invalid path character: returning PathNotFound (202)\\n", path);
+            return 0x202;
+        }
         if (has_bs) {
             u32 n = 0;
             for (u32 k = 0; path[k] && n + 1 < sizeof clean; k++) {

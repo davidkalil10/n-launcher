@@ -421,6 +421,23 @@ static void testTemporaryStorage(void) {
     }
 }
 
+static void testDeviceSave(void) {
+    for (int domain = 0; domain < 2; domain++) {
+        startServing();
+        openSave(domain, 1, 0, 0, 0, 0, 3, 0);
+        CHECK(sent_count == 0);  // answered here: the title's control data asks for none, and fsp-srv refuses it
+        CHECK(called(2, "/switch/n-launcher/0100aaaa00bb6000/lfs-save/device"));
+        if (domain) CHECK(domainResult(tls_buf) == 0 && SAVE_OBJECT(domainObject(tls_buf)));
+        else CHECK(plainResult(tls_buf) == 0 && SAVE_HANDLE(plainSession(tls_buf)));
+    }
+    startServing();  // asked by the game's own id
+    openSave(1, 1, GAME, 0, 0, 0, 3, 0);
+    CHECK(sent_count == 0 && domainResult(tls_buf) == 0 && SAVE_OBJECT(domainObject(tls_buf)));
+    startServing();  // another program's: "not there", as its account save
+    openSave(1, 1, OTHER, 0, 0, 0, 3, 0);
+    CHECK(sent_count == 0 && call_count == 0 && domainResult(tls_buf) == SAVE_NONE);
+}
+
 static void testCacheStorage(void) {
     startServing();
     openSave(1, 1, 0, 0, 0, 0, 5, 0);
@@ -439,7 +456,7 @@ static void testLeftToFsp(void) {
         u16 index;
     } const cases[] = {
         {0, 0, 0, 0, 0x8000000000000010ull, 0},  // a system save
-        {1, 3, 0, 0, 0, 0},                       // the device save
+        {1, 3, 0, USER_LO, 0, 0},                 // a device save with a user
         {1, 2, 0, 0, 0, 0},                       // BCAT's
         {1, 5, 0, USER_LO, 0, 0},                 // a cache storage with a user
         {3, 4, 0, USER_LO, 0, 0},                 // a temporary storage with a user
@@ -934,6 +951,7 @@ static void* runAll(void* unused) {
     testOtherProgramSave();
     testTemporaryStorage();
     testCacheStorage();
+    testDeviceSave();
     testLeftToFsp();
     testCreateCacheStorage();
     testSaveObjectPaths();

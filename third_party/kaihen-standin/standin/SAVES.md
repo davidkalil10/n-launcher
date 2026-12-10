@@ -39,7 +39,7 @@ The stand-in module already sees every request the game's SDK sends (`standinSvc
    to the game as they are: reads and writes then go straight to the card.
 4. `Commit` succeeds (the SD card has no journal); free space is the card's.
 
-Other save kinds (device save, cache, BCAT) and anything else go to `fsp-srv` as before.
+Other save kinds (BCAT, another program's) and anything else go to `fsp-srv` as before. (N Launcher: the temporary storage, the cache storage and the device save are served from the card too; see `standin.c`.)
 
 ## What has to be checked on a console first
 

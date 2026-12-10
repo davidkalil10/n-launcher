@@ -710,6 +710,67 @@ static void apply_rela(const Nx2Module *m, const Rela *r, u64 count) {''')
                 void *mine = nx2_override(name);
                 if (!mine) mine = nl_mkw_startup_override(m, name, v);
                 if (mine) v = mine, overridden++;''')
+    # A game's SDK takes every code region of its process for a module of its own when it lists them (nn::diag::GetAllModuleInfo,
+    # which a Unity game calls for its first backtrace; nn::ro::detail::FindModuleHeader): a module whose first word is none of 0,
+    # 0xEA000000 and 0x14000002 is read as one with a version block at its start + the word at +8. Homebrew built with libnx's start
+    # has its branch first and "HOMEBREW" there, so the SDK read 0x454D4F48 bytes past this loader (an NRO) and past the host's
+    # homebrew loader (an NSO, the process's own code): a data abort (2168-0002) three seconds into a game. The code of such a
+    # program (the regions of the same kind that follow its start, as the SDK takes them) is said to the game to be its module's
+    # data (CodeStatic 3 -> CodeData 4, ModuleCode 8 -> ModuleCodeData 9): still in use, not a module.
+    patch('svc.c','static const char *name_of(u32 n) {','''#include <string.h>
+#define NL_HOMEBREW_MAX 8
+static u64 nl_homebrew[2 * NL_HOMEBREW_MAX];  // the homebrew programs' code in the process: start, end
+static u32 nl_homebrew_count, nl_homebrew_state;  // (0: not looked for; 1: being looked for; 2: found)
+static void nl_homebrew_find(void) {
+    u32 expected = 0;
+    if (!__atomic_compare_exchange_n(&nl_homebrew_state, &expected, 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_ACQUIRE)) {
+        while (__atomic_load_n(&nl_homebrew_state, __ATOMIC_ACQUIRE) != 2) svcSleepThread(100000);
+        return;
+    }
+    u64 at = 0;
+    u32 extending = 0;  // (the kind of memory of the program last found, while its regions go on; 0: none)
+    for (u32 k = 0; k < 0x10000; k++) {
+        MemoryInfo mi;
+        u32 page;
+        if (R_FAILED(svcQueryMemory(&mi, &page, at))) break;
+        if (extending && mi.type == extending && (mi.perm == Perm_R || (mi.perm & Perm_X)))
+            nl_homebrew[2 * nl_homebrew_count - 1] = mi.addr + mi.size;
+        else {
+            extending = 0;
+            if ((mi.type == 3 || mi.type == 8) && (mi.perm & Perm_X) && mi.size >= 0x80 && nl_homebrew_count < NL_HOMEBREW_MAX &&
+                !memcmp((const u8 *)mi.addr + 8, "HOMEBREW", 8)) {
+                nl_homebrew[2 * nl_homebrew_count] = mi.addr;
+                nl_homebrew[2 * nl_homebrew_count + 1] = mi.addr + mi.size;
+                nl_homebrew_count++;
+                extending = mi.type;
+            }
+        }
+        if (mi.addr + mi.size <= at) break;
+        at = mi.addr + mi.size;
+    }
+    for (u32 k = 0; k < nl_homebrew_count; k++)
+        nx2_log("[svc] a homebrew program's code at %x-%x: said to the game to be data, not a module of its own\\n", nl_homebrew[2 * k],
+                nl_homebrew[2 * k + 1]);
+    __atomic_store_n(&nl_homebrew_state, 2, __ATOMIC_RELEASE);
+}
+static int nl_homebrew_code(u64 addr) {
+    if (__atomic_load_n(&nl_homebrew_state, __ATOMIC_ACQUIRE) != 2) nl_homebrew_find();
+    for (u32 k = 0; k < nl_homebrew_count; k++)
+        if (addr >= nl_homebrew[2 * k] && addr < nl_homebrew[2 * k + 1]) return 1;
+    return 0;
+}
+static const char *name_of(u32 n) {''')
+    patch('svc.c','''    case 0x02:    // SetMemoryPermission(address, size, permission)
+''','''    case 0x06: {  // QueryMemory(out info, out page, address): a homebrew program's code said to be data (nl_homebrew_find)
+        MemoryInfo *info = (MemoryInfo *)r[0];
+        u32 page = 0;
+        const u32 rc = svcQueryMemory(info, &page, r[2]);
+        if (!rc && (info->type == 3 || info->type == 8) && nl_homebrew_code(info->addr)) info->type = info->type == 3 ? 4 : 9;
+        r[0] = rc, r[1] = page;
+        return 1;
+    }
+    case 0x02:    // SetMemoryPermission(address, size, permission)
+''')
     # Both fallback and normal return paths point to our app, without changing activation.
     for p in (out/'loader/runtime').glob('*.c'):
         s=p.read_text(encoding='utf-8');s=s.replace('sdmc:/switch/nx2-flow/nx2-flow.nro','sdmc:/switch/n-launcher/n-launcher.nro').replace('sdmc:/nx2-flow/next.txt','sdmc:/switch/n-launcher/next.txt')

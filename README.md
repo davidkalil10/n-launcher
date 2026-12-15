@@ -50,7 +50,8 @@ The application interface supports **Português** and **English**, switchable an
 | Button | Action |
 |---|---|
 | **− — Folder** | Choose the folder containing your NUPs. The selection is saved; games do not need to be moved. |
-| **D-pad** | Navigate the library. |
+| **D-pad** | Navigate the library. Hold to keep moving. |
+| **ZL — View** | Switch the library between **Cards** (default, 9 per screen), **Covers** (24 per screen) and **List** (9 per screen, more room for long titles; left/right turn pages). Also in App settings; saved as `library_view` in `menu.cfg`. |
 | **A — Play** | Verify and prepare the required data, then start the generic loader. |
 | **Y — Options** | Open per-game memory/GPU settings (Switch 2 NUP), toggle **Direct loader ↔ LayeredFS**, manage **Mods** (`romfs/` + `exefs/*.ips`/`*.ips32`), choose the LayeredFS donor host & `Stand-in` mode (Switch 1), prepare without launching, inspect a file or view logs. |
 | **X — Refresh** | Refresh the library. |

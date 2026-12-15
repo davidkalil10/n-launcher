@@ -3,7 +3,7 @@ from pathlib import Path
 import hashlib, io, struct, sys
 from PIL import Image, ImageDraw
 
-def fixture(title,index):
+def fixture(title,index,base=0x0400F00000001000):
     im=Image.new('RGB',(256,256));p=im.load()
     colors=[(42,98,108),(113,65,107),(110,86,41),(56,86,134),(66,110,64),(112,66,49)]
     r,g,b=colors[index%len(colors)]
@@ -14,13 +14,28 @@ def fixture(title,index):
     facts=[(1,b'META'+bytes(124)),(3,icon.getvalue()),(4,b'1.0.0'),(5,title.encode()),(6,b'N Launcher / biblioteca de demonstracao')]
     meta=b''.join(struct.pack('<HHI',kind,0,len(data))+data for kind,data in facts)
     length=0x30+0x40+0x18
-    pkg=bytearray(0x40);struct.pack_into('<QIIII',pkg,0,0x0400F00000001000+(index<<16),0,0xffffffff,0xffffffff,0);struct.pack_into('<QI',pkg,0x20,0x80+length,len(meta))
+    pkg=bytearray(0x40);struct.pack_into('<QIIII',pkg,0,base+(index<<16),0,0xffffffff,0xffffffff,0);struct.pack_into('<QI',pkg,0x20,0x80+length,len(meta))
     toc=bytearray(0x30);toc[:4]=b'TOC\1';struct.pack_into('<IQQQQ',toc,4,1,1,0,0,length)
     # string-pool offset/size are at +24/+32; no names, no children.
     struct.pack_into('<QQ',toc,24,length,0)
     toc=bytes(toc)+pkg+bytes(0x18)
     head=bytearray(0x80);head[:4]=b'NUP\1';struct.pack_into('<QQ',head,8,0x80,len(toc));head[24:56]=hashlib.sha256(toc).digest();struct.pack_into('<QQI',head,0x38,0x80+len(toc),0x80+len(toc)+len(meta),1)
     return bytes(head)+toc+meta
+
+# A fuller shelf (input-large) for the library views: long names, Switch 1 ids, and a file that cannot be read.
+LARGE=['Aurora Valley','Amber Circuit','Beacon of the Northern Sea: Complete Edition','Brass Meridian','Café Nebula','Cartographer’s Lament',
+    'Clockwork Islands','Copper Skies','Dustlight','Echoes of the Hollow Kingdom – Definitive Anniversary Collection + Season Pass','Ember & Ash',
+    'Fathom','Gardens of Glass','Glacier Run','Harvest Signal','Hinterland Express','Indigo Protocol','Juniper Falls','Kite Season',
+    'Lantern Harbor','Little Orbit','Marble Regent','Midnight Cartel: Tokyo Nights','Moss & Mortar','Nine Lanterns','Ochre Plains','Paper Comet',
+    'Pilgrim’s Arc II: The Long Road Home','Quiet Tides','Rook & Raven','Salt Cathedral','Signal Lost','Slow River','Tin Soldiers','Undertow',
+    'Velvet Engine','Wayfarer: Songs from the Edge of the World','Winter Parade','Yonder Isle']
+
+def large(root):
+    folder=root/'switch/n-launcher/input-large';folder.mkdir(parents=True,exist_ok=True)
+    for i,title in enumerate(LARGE):
+        base=0x0100F00000001000 if i%5==3 else 0x0400F00000001000
+        (folder/(title.replace(':','')+'.nup')).write_bytes(fixture(title,i,base+0x1000000))
+    (folder/'Broken Download.nup').write_bytes(b'NUP\1'+bytes(60))
 
 def main(root):
     folder=root/'switch/n-launcher/input';folder.mkdir(parents=True,exist_ok=True)
@@ -31,5 +46,6 @@ def main(root):
             path.mkdir(exist_ok=True);at=len(data)//2
             (path/'00').write_bytes(data[:at]);(path/'01').write_bytes(data[at:])
         else:path.write_bytes(data)
-    print('Six synthetic NUPs; two split directories.')
+    large(root)
+    print(f'Six synthetic NUPs, two split directories; {len(LARGE)+1} more in input-large.')
 if __name__=='__main__':main(Path(sys.argv[1]))

@@ -6,10 +6,23 @@
 #include <map>
 
 namespace nlauncher {
-struct Keys {bool a{},b{},x{},y{},plus{},minus{},l{},r{},zr{},up{},down{},left{},right{};};
+struct Keys {bool a{},b{},x{},y{},plus{},minus{},l{},r{},zl{},zr{},up{},down{},left{},right{};};
+// A held direction: once when pressed, then again and again after a short wait. By the clock, not by frames drawn.
+struct Repeat {
+    std::uint64_t next{};
+    bool step(bool pressed,bool held,std::uint64_t now_ms){
+        if(pressed){next=now_ms+350;return true;}
+        if(!held||!next){next=0;return false;}
+        if(now_ms<next)return false;
+        next=now_ms+80;return true;
+    }
+};
 enum class Action {None, Launch, LaunchSw1, ListDonors, Inspect, Prepare, Probe, Logs, CheckUpdate, InstallUpdate, Restart, Exit};
 struct DonorEntry {std::uint64_t id{};std::string name;};
 struct ModEntry {std::string name;bool enabled{};};
+enum class View {Cards, Grid, List};
+// A game's cover: as read from the card, and as last drawn (scaled once, not on every frame).
+struct Cover {SwitchFrontend::Ui::Image full,shown;};
 struct Request {Action action{};std::string path;std::string id;std::string title;nx2link::MemoryProfile memory{};std::string update_path{};std::vector<std::string> dlc_paths{};bool dlc_off{};};
 class Menu {
 public:
@@ -41,11 +54,21 @@ private:
     void save_game_mods(const Flow::Game& g);
     void show_mods_help(const Flow::Game& g);
     void scan();void folders();void save();
+    bool set_view(View);
+    const char* view_label()const;
+    int first_shown()const;
+    void move_selection(const Keys&);
+    const SwitchFrontend::Ui::Image* cover(const Flow::Game&,int side,int& budget);
+    std::string badge(const Flow::Game&)const;
+    std::string summary(const Flow::Game&)const;
+    void draw_grid(SwitchFrontend::Ui::Canvas&);
+    void draw_list(SwitchFrontend::Ui::Canvas&);
     void text(SwitchFrontend::Ui::Canvas&,int,int,std::string_view,int=20,SwitchFrontend::Ui::u32=0);
     std::string fit(std::string,int,int);
     std::vector<std::string> message_lines();
     std::vector<Flow::Game> games;
-    std::map<std::string,SwitchFrontend::Ui::Image> icons;
+    std::map<std::string,Cover> icons;
+    View view{View::Cards};
     SwitchFrontend::Ui::Font font;
     std::string folder{Flow::kDefaultGames},picker{ "/" },title,detail;
     std::vector<std::string> dirs;

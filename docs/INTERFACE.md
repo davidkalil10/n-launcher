@@ -2,7 +2,9 @@
 
 Interface própria em português, com biblioteca de seis cartões por página, ícones do NUP, título, ID, tamanho e indicação de arquivo completo ou NUP dividido. Sem ícone disponível, exibe uma capa neutra identificada com N.
 
-Controles: direcional navega; A prepara/inicia; Y abre opções; X atualiza a lista; − escolhe a pasta; + sai. No seletor, A abre pasta, B volta e Y confirma. Pastas `.nup` são jogos e não entram na lista de subpastas. A escolha fica em `/switch/n-launcher/menu.cfg`.
+A biblioteca tem três exibições, alternadas com ZL ou em L → Ajustes e gravadas em `menu.cfg` (`library_view=cards|grid|list`): Cartões (padrão, nove por página), Capas (24 por tela, com título e dados do jogo selecionado abaixo) e Lista (nove por tela, com mais espaço para títulos longos; esquerda/direita avançam nove jogos). O jogo selecionado é mantido ao trocar de exibição e ao recarregar a lista. Quando há mais jogos do que cabem na tela, uma barra à direita mostra a posição. As capas são lidas aos poucos, duas ou três por quadro, para não travar a abertura.
+
+Controles: direcional navega, com repetição ao segurar; A prepara/inicia; Y abre opções; X atualiza a lista; − escolhe a pasta; + sai. No seletor, A abre pasta, B volta e Y confirma. Pastas `.nup` são jogos e não entram na lista de subpastas. A escolha fica em `/switch/n-launcher/menu.cfg`.
 
 Preparação ocorre em thread própria. A janela de progresso mostra a etapa e, durante o cache, o volume expandido e a fração concluída. B solicita cancelamento; ele só é aplicado em um ponto seguro de preparação, antes do handoff para o jogo.
 

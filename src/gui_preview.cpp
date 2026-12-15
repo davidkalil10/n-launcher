@@ -28,6 +28,10 @@ int main(int argc,char** argv){
         for(int i=0;i<9;++i){key={};key.right=std::string(view)!="list";key.down=!key.right;large.update(key);}
         for(int i=0;i<20;++i)large.draw(canvas);
         save(large,canvas,std::string(argv[2])+"/library-"+view+".ppm");
+        for(int height:{1080,2160}){
+            Canvas sharp;sharp.Resize(height*16/9,height);for(int i=0;i<20;++i)large.draw(sharp);
+            save(large,sharp,std::string(argv[2])+"/library-"+view+"-"+std::to_string(height)+"p.ppm");
+        }
     }
     Flow::WriteSettings(Flow::kMenuCfg,kept);return 0;
 }

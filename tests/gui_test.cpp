@@ -76,8 +76,16 @@ int main(int argc,char** argv){
     std::filesystem::rename(hidden,aside);press(&K::x);assert(at()==30);std::filesystem::rename(aside,hidden);press(&K::x);assert(at()==30);
     press(&K::zr,2);assert(at()==-1);press(&K::zr);assert(at()==0); // (no extracted games: an empty list, drawn)
     press(&K::l);press(&K::down,4);press(&K::right);press(&K::b);assert(Flow::ReadSettings(Flow::kMenuCfg)["library_view"]=="cards");
+    // Every view and a window over it, at each resolution the console may have; covers come in over several frames.
+    for(int height:{720,1080,1440,2160}){
+        SwitchFrontend::Ui::Canvas sized;sized.Resize(height*16/9,height);
+        for(int view=0;view<3;++view){
+            views.draw(sized);assert(view==0||height==720||views.loading());for(int i=0;i<20;++i)views.draw(sized);assert(!views.loading());
+            press(&K::down,14);views.draw(sized);press(&K::y);views.draw(sized);press(&K::b);press(&K::zl);
+        }
+    }
     Flow::WriteSettings(Flow::kMenuCfg,keptCfg);
     nlauncher::Repeat held;assert(held.step(true,true,1000)&&!held.step(false,true,1349)&&held.step(false,true,1350)&&!held.step(false,true,1400)&&held.step(false,true,1430));
     assert(!held.step(false,false,1500)&&!held.step(false,true,9000));
-    std::cout<<"PASS: six synthetic titles, split metadata, accents, actions, busy cancellation, profile persistence, startup-check policy, language toggle, preferences, update confirmation, library views and held directions\n";
+    std::cout<<"PASS: six synthetic titles, split metadata, accents, actions, busy cancellation, profile persistence, startup-check policy, language toggle, preferences, update confirmation, library views, held directions and 720p to 4K\n";
 }

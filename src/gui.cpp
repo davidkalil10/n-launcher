@@ -6,6 +6,7 @@
 #include "nx2link/version.hpp"
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -25,6 +26,19 @@ constexpr Shape shape(View v){return v==View::Grid?Shape{8,3}:v==View::List?Shap
 // The picture at side x side, each new pixel the average of the old ones it covers.
 Image scaled(const Image& i,int side){
     Image out;out.w=out.h=side;out.px.resize(std::size_t(side)*side);
+    if(side>i.w||side>i.h){ // Larger than the picture: between its pixels.
+        for(int y=0;y<side;++y)for(int x=0;x<side;++x){
+            const float fx=std::clamp((x+.5f)*i.w/side-.5f,0.f,float(i.w-1)),fy=std::clamp((y+.5f)*i.h/side-.5f,0.f,float(i.h-1));
+            const int x0=int(fx),y0=int(fy),x1=std::min(x0+1,i.w-1),y1=std::min(y0+1,i.h-1);
+            const u32 wx=u32((fx-x0)*256),wy=u32((fy-y0)*256);
+            const u32 p[4]={i.px[std::size_t(y0)*i.w+x0],i.px[std::size_t(y0)*i.w+x1],i.px[std::size_t(y1)*i.w+x0],i.px[std::size_t(y1)*i.w+x1]};
+            u8 v[3];
+            for(int k=0;k<3;++k){const auto at=[&](int n){return (p[n]>>(8*k))&0xff;};
+                v[k]=u8(((at(0)*(256-wx)+at(1)*wx)*(256-wy)+(at(2)*(256-wx)+at(3)*wx)*wy+32768)>>16);}
+            out.px[std::size_t(y)*side+x]=MakeColor(v[0],v[1],v[2]);
+        }
+        return out;
+    }
     for(int y=0;y<side;++y)for(int x=0;x<side;++x){
         const int x0=x*i.w/side,x1=std::max(x0+1,(x+1)*i.w/side),y0=y*i.h/side,y1=std::max(y0+1,(y+1)*i.h/side);
         u32 sum[3]={};
@@ -34,8 +48,35 @@ Image scaled(const Image& i,int side){
     }
     return out;
 }
+}
+// The canvas in the menu's units, 1280x720 whatever its size. Edges are rounded to pixels, not widths, so that what touches
+// in one size touches in every size.
+class Surface {
+public:
+    explicit Surface(Canvas& canvas):c(canvas),scale(float(canvas.Height())/kPanelH){}
+    int px(int units)const{return int(std::lround(units*scale));}
+    Canvas& canvas(){return c;}
+    void Clear(u32 color){c.Clear(color);}
+    void FillRect(int x,int y,int w,int h,u32 color){
+        const int x0=px(x),y0=px(y),x1=px(x+w),y1=px(y+h);const u32 alpha=color>>24;
+        if(alpha==0xff){c.FillRect(x0,y0,x1-x0,y1-y0,color);return;}
+        // The shade behind a window covers the whole screen: what Canvas::Blend gives, from a table.
+        const u32 a=alpha*alpha/255;u32 table[3][256];
+        for(u32 k=0;k<3;++k)for(u32 v=0;v<256;++v)table[k][v]=((((color>>(8*k))&0xff)*a+v*(255-a))/255)<<(8*k);
+        for(int yy=std::max(0,y0);yy<std::min(c.Height(),y1);++yy){
+            u32* row=c.Data()+std::size_t(yy)*c.Width();
+            for(int xx=std::max(0,x0);xx<std::min(c.Width(),x1);++xx)row[xx]=0xff000000u|table[0][row[xx]&0xff]|table[1][(row[xx]>>8)&0xff]|table[2][(row[xx]>>16)&0xff];
+        }
+    }
+    void FillRoundRect(int x,int y,int w,int h,int r,u32 color){const int x0=px(x),y0=px(y);c.FillRoundRect(x0,y0,px(x+w)-x0,px(y+h)-y0,px(r),color);}
+private:
+    Canvas& c;
+    float scale;
+};
+namespace {
 // Drawn as it is, its corners cut the way Canvas::FillRoundRect cuts them.
-void image(Canvas& c,const Image& i,int x,int y,int r=0){
+void image(Surface& s,const Image& i,int ux,int uy,int ur=0){
+    Canvas& c=s.canvas();const int x=s.px(ux),y=s.px(uy),r=s.px(ur);
     for(int row=0;row<i.h;++row){
         const int t=row<r?r-1-row:row>=i.h-r?row-(i.h-r):-1;
         const int cut=t<0?0:r-int(std::sqrt(float(r*r-t*t)));
@@ -167,10 +208,14 @@ bool remove_tree_safe(const std::filesystem::path& p,std::string& err,int depth=
     return true;
 }
 }
-void Menu::text(Canvas& c,int x,int y,std::string_view s,int size,u32 color){font.Draw(c,x,y,s,size,color?color:white);}
+void Menu::text(Surface& c,int x,int y,std::string_view s,int size,u32 color){font.Draw(c.canvas(),c.px(x),c.px(y),s,c.px(size),color?color:white);}
+int Menu::px(int units)const{return int(std::lround(units*scale));}
+// In the menu's units, by the letters as they are drawn at this resolution.
+int Menu::measure(std::string_view s,int size){return int(std::ceil(font.Measure(s,px(size))/scale));}
+std::vector<std::string> Menu::wrap(std::string_view s,int size,int width){return WrapLines(font,s,px(size),px(width));}
 std::string Menu::fit(std::string s,int width,int size){
-    if(font.Measure(s,size)<=width)return s;
-    while(!s.empty()&&font.Measure(s+"…",size)>width){auto pos=s.size()-1;while(pos>0&&(static_cast<unsigned char>(s[pos])&0xc0)==0x80)--pos;s.resize(pos);}
+    if(measure(s,size)<=width)return s;
+    while(!s.empty()&&measure(s+"…",size)>width){auto pos=s.size()-1;while(pos>0&&(static_cast<unsigned char>(s[pos])&0xc0)==0x80)--pos;s.resize(pos);}
     return s+"…";
 }
 void Menu::save(){auto cfg=Flow::ReadSettings(Flow::kMenuCfg);cfg["games"]=folder;Flow::WriteSettings(Flow::kMenuCfg,cfg);}
@@ -201,13 +246,13 @@ const Image* Menu::cover(const Flow::Game& g,int side,int& budget){
     const std::string key=!g.id.empty()?g.id:g.path;
     auto it=icons.find(key);
     if(it==icons.end()){
-        if(budget<=0)return nullptr;
+        if(budget<=0){covers_left=true;return nullptr;}
         it=icons.try_emplace(key).first;
-        if(!g.id.empty()){--budget;Images::LoadFile(Flow::OnCard(std::string(Flow::kCache)+"/"+g.id+".jpg"),it->second.full,256);}
+        if(!g.id.empty()){--budget;Images::LoadFile(Flow::OnCard(std::string(Flow::kCache)+"/"+g.id+".jpg"),it->second.full,scale>2?512:256);}
     }
     auto& c=it->second;
     if(c.full.Empty())return nullptr;
-    if(c.shown.w!=side)c.shown=scaled(c.full,side);
+    if(c.shown.w!=px(side))c.shown=scaled(c.full,px(side));
     return &c.shown;
 }
 // A game in one line, for the views without a card of details.
@@ -246,7 +291,7 @@ void Menu::start(){auto cfg=Flow::ReadSettings(Flow::kMenuCfg);automatic_updates
 void Menu::folders(){dirs=Flow::ListFolders(picker);dirs.erase(std::remove_if(dirs.begin(),dirs.end(),[](const std::string& s){auto tail=s.size()>=4?s.substr(s.size()-4):"";std::transform(tail.begin(),tail.end(),tail.begin(),[](unsigned char c){return std::tolower(c);});return tail==".nup"||tail==".nsp"||tail==".nsz"||tail==".xci";}),dirs.end());folder_cursor=0;}
 std::vector<std::string> Menu::message_lines(){
     std::vector<std::string> lines;std::istringstream input(detail);std::string paragraph;
-    while(std::getline(input,paragraph)){auto wrapped=WrapLines(font,paragraph,19,720);if(wrapped.empty())lines.emplace_back();else lines.insert(lines.end(),wrapped.begin(),wrapped.end());}
+    while(std::getline(input,paragraph)){auto wrapped=wrap(paragraph,19,720);if(wrapped.empty())lines.emplace_back();else lines.insert(lines.end(),wrapped.begin(),wrapped.end());}
     return lines;
 }
 void Menu::report(std::string t,std::string d,bool b,float f){title=std::move(t);detail=std::move(d);if(!working||!b)cancel=false;working=b;progress=f;message_scroll=0;screen=Screen::Message;}
@@ -764,7 +809,7 @@ Request Menu::update(Keys k){
     }
     return {};
 }
-void Menu::draw_grid(Canvas& c){
+void Menu::draw_grid(Surface& c){
     constexpr int side=126;const auto [columns,rows]=shape(View::Grid);
     const int first=first_shown();int budget=2; // (covers come in over a few frames, the selected one first, instead of holding the first)
     cover(games[selected],side,budget);
@@ -774,18 +819,18 @@ void Menu::draw_grid(Canvas& c){
         c.FillRoundRect(x,y,side,side,12,well);
         if(const auto* art=cover(g,side,budget))image(c,*art,x,y,12);
         else if(g.id.empty()||icons.count(g.id)){ // Without a cover, its name.
-            auto lines=WrapLines(font,g.title,15,side-20);int ty=y+28;
+            auto lines=wrap(g.title,15,side-20);int ty=y+28;
             if(lines.size()>5)lines[4]+=" "+lines[5];
             for(std::size_t j=0;j<std::min<std::size_t>(5,lines.size());++j){text(c,x+10,ty,fit(lines[j],side-20,15),15,g.error.empty()?white:warn);ty+=20;}
         }
     }
     const auto& g=games[selected];
     const std::string facts=summary(g)+"   "+Flow::HumanSize(g.size);
-    const int at=1241-font.Measure(facts,14);
+    const int at=1241-measure(facts,14);
     text(c,116,602,fit(g.title,at-146,22),22);
     text(c,at,601,facts,14,!g.error.empty()?warn:g.is_switch1?sw1_color:accent);
 }
-void Menu::draw_list(Canvas& c){
+void Menu::draw_list(Surface& c){
     const int rows=shape(View::List).rows,first=first_shown();int budget=2;
     cover(games[selected],34,budget);
     for(int i=first;i<std::min(first+rows,int(games.size()));++i){
@@ -795,12 +840,14 @@ void Menu::draw_list(Canvas& c){
         if(const auto* art=cover(g,34,budget))image(c,*art,122,y+4,6);
         text(c,172,y+28,fit(g.title,600,19),19,focus?accent:white);
         text(c,792,y+27,summary(g),12,!g.error.empty()?warn:g.is_switch1?sw1_color:accent);
-        const auto size=Flow::HumanSize(g.size);text(c,1112-font.Measure(size,15),y+27,size,15,muted);
+        const auto size=Flow::HumanSize(g.size);text(c,1112-measure(size,15),y+27,size,15,muted);
         text(c,1130,y+26,g.id,11,muted);
     }
 }
-void Menu::draw(Canvas& c){
-    ++frames;
+void Menu::draw(Canvas& canvas){
+    Surface c(canvas);
+    if(const float now=float(canvas.Height())/kPanelH;now!=scale){scale=now;icons.clear();}
+    covers_left=false;
     c.Clear(bg);
     c.FillRect(0,0,86,720,MakeColor(16,23,32));
     c.FillRoundRect(19,27,48,48,14,accent);text(c,32,61,"N",32,bg);
@@ -839,14 +886,14 @@ void Menu::draw(Canvas& c){
             else if(g.id.empty()||icons.count(g.id))text(c,x+51,y+79,"N",39,accent);
             const char* card_status=!g.error.empty()?tr("VERIFICAR ARQUIVO","CHECK FILE"):(g.is_switch1&&sw1_extracted(g)?tr("EXTRAÍDO · PRONTO","EXTRACTED · READY"):tr("PRONTO PARA VERIFICAR","READY TO VERIFY"));
             text(c,x+131,y+25,card_status,10,g.error.empty()?accent:warn);
-            const auto size=Flow::HumanSize(g.size);text(c,x+345-font.Measure(size,14),y+26,size,14,muted);
-            auto lines=WrapLines(font,g.title,19,214);int ty=y+50;
+            const auto size=Flow::HumanSize(g.size);text(c,x+345-measure(size,14),y+26,size,14,muted);
+            auto lines=wrap(g.title,19,214);int ty=y+50;
             if(lines.size()>3)lines[2]+=" "+lines[3]; // (too wide by now: fit ends it with an ellipsis)
             for(std::size_t j=0;j<std::min<std::size_t>(3,lines.size());++j){text(c,x+131,ty,fit(lines[j],214,19),19);ty+=22;}
             const std::string id=g.id.empty()?tr("ID indisponível","ID unavailable"):g.id;
             const std::string kind=badge(g);text(c,x+131,y+117,fit(kind,214,12),12,g.is_switch1?sw1_color:accent);
             // (what comes with the game matters more than its ID, where both don't fit)
-            if(font.Measure(kind,12)+font.Measure(id,11)<=204)text(c,x+345-font.Measure(id,11),y+117,id,11,muted);
+            if(measure(kind,12)+measure(id,11)<=204)text(c,x+345-measure(id,11),y+117,id,11,muted);
         }
     }
     if(const auto [columns,rows]=shape(view);int(games.size())>columns*rows){
@@ -908,7 +955,7 @@ void Menu::draw(Canvas& c){
                     "Overrides the language reported to Switch 2 (.nup) games even when the console is in English (e.g., CivSwitch). System keeps the console default.")
                 :tr("Permite listar jogos de exploit (Civ VII, SmileBASIC 4, Seedsow) na escolha MANUAL de doador. Nunca são usados no automático. Risco de afetar o desbloqueio!",
                     "Allows exploit titles (Civ VII, SmileBASIC 4, Seedsow) in MANUAL donor selection. Never used automatically. Risk of affecting your exploit save!");
-            int y=486;for(const auto& row:WrapLines(font,s_help,16,720)){text(c,273,y,row,16,muted);y+=23;}
+            int y=486;for(const auto& row:wrap(s_help,16,720)){text(c,273,y,row,16,muted);y+=23;}
             text(c,273,578,tr("A / Esq / Dir  Alterar   ·   B  Voltar","A / Left / Right  Change   ·   B  Back"),18,accent);
         }else if(screen==Screen::Picker){
             text(c,270,171,tr("Onde estão seus jogos?","Where are your games?"),28);text(c,270,207,fit(picker,730,16),16,accent);
@@ -1057,7 +1104,7 @@ void Menu::draw(Canvas& c){
             std::string help=memory_cursor==0
                 ?tr("Limite informado ao jogo na abertura. Valores altos demais podem impedir o início. Automático mantém o padrão.","Memory limit reported to the game at launch. Values too high may prevent startup. Automatic keeps the default.")
                 :tr("Reserva inicial para módulos e leituras. Reservar demais reduz o espaço disponível ao jogo. Automático inicia com 1536 MiB e devolve o excedente.","Initial reservation for modules and reads. Reserving too much reduces space available to the game. Automatic starts with 1536 MiB and returns unused memory.");
-            int y=433;for(const auto& line:WrapLines(font,help,18,720)){text(c,273,y,line,18,muted);y+=28;}
+            int y=433;for(const auto& line:wrap(help,18,720)){text(c,273,y,line,18,muted);y+=28;}
             text(c,273,574,tr("Esq/Dir  Ajustar  ·  A  Salvar  ·  X  Auto  ·  B  Cancelar","Left/Right  Adjust  ·  A  Save  ·  X  Auto  ·  B  Cancel"),16,accent);
         }else if(screen==Screen::Update){
             text(c,270,179,tr("Atualizar N Launcher","Update N Launcher"),28);text(c,273,238,std::string(tr("Versão atual: ","Current version: "))+NX2LINK_VERSION,22,muted);text(c,273,278,std::string(tr("Nova versão: ","New version: "))+update_version,24,accent);text(c,273,320,"Download: "+Flow::HumanSize(update_size),20,muted);
@@ -1069,7 +1116,8 @@ void Menu::draw(Canvas& c){
             auto lines=message_lines();int y=228;auto first=working&&lines.size()>9?lines.size()-9:message_scroll;
             for(std::size_t j=first;j<std::min(first+9,lines.size());++j){text(c,272,y,lines[j],19,muted);y+=29;}
             if(working){c.FillRoundRect(272,527,732,8,4,line);
-                int x=progress<0?272+int((frames%90)/90.0f*530):272;
+                const auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+                int x=progress<0?272+int((ms%1500)/1500.0f*530):272;
                 int width=progress<0?202:int(732*std::clamp(progress,0.0f,1.0f));
                 c.FillRoundRect(x,527,width,8,4,accent);text(c,272,574,cancel?tr("Cancelando na próxima etapa segura…","Canceling at the next safe step…"):tr("B  Cancelar ao concluir a etapa atual","B  Cancel after current step"),17,muted);}
             else text(c,272,574,lines.size()>9?tr("A / B  Voltar   ·   Direcional  Rolar texto","A / B  Back   ·   D-pad  Scroll text"):tr("A / B  Voltar à biblioteca","A / B  Back to library"),18,accent);

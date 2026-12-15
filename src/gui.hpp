@@ -6,6 +6,7 @@
 #include <map>
 
 namespace nlauncher {
+class Surface;
 struct Keys {bool a{},b{},x{},y{},plus{},minus{},l{},r{},zl{},zr{},up{},down{},left{},right{};};
 // A held direction: once when pressed, then again and again after a short wait. By the clock, not by frames drawn.
 struct Repeat {
@@ -28,7 +29,10 @@ class Menu {
 public:
     void start();
     Request update(Keys keys);
+    // On a canvas of any 16:9 size: the menu is laid out in 1280x720 units and drawn at the canvas's own resolution.
     void draw(SwitchFrontend::Ui::Canvas& canvas);
+    // Covers were left to read when the menu was last drawn: draw it again.
+    bool loading()const{return covers_left;}
     void report(std::string title,std::string detail,bool busy=false,float fraction=-1);
     void offer_update(const std::string& version,uint64_t size);
     void offer_restart();
@@ -61,9 +65,12 @@ private:
     const SwitchFrontend::Ui::Image* cover(const Flow::Game&,int side,int& budget);
     std::string badge(const Flow::Game&)const;
     std::string summary(const Flow::Game&)const;
-    void draw_grid(SwitchFrontend::Ui::Canvas&);
-    void draw_list(SwitchFrontend::Ui::Canvas&);
-    void text(SwitchFrontend::Ui::Canvas&,int,int,std::string_view,int=20,SwitchFrontend::Ui::u32=0);
+    void draw_grid(Surface&);
+    void draw_list(Surface&);
+    int px(int units)const;
+    int measure(std::string_view,int size);
+    std::vector<std::string> wrap(std::string_view,int size,int width);
+    void text(Surface&,int,int,std::string_view,int=20,SwitchFrontend::Ui::u32=0);
     std::string fit(std::string,int,int);
     std::vector<std::string> message_lines();
     std::vector<Flow::Game> games;
@@ -83,6 +90,6 @@ private:
     nx2link::MemoryProfile memory{};std::string update_version;uint64_t update_size{};
     bool working{},cancel{},automatic_updates{true},startup_check_pending{true},english{},beta_updates{},opt_sd_saves{true},opt_standin{true},opt_debug_log{},allow_exploit_donors{};unsigned opt_gpu_mb{};float progress{-1};
     std::string update_notice;
-    std::size_t message_scroll{};unsigned frames{};
+    std::size_t message_scroll{};float scale{1};bool covers_left{};
 };
 }

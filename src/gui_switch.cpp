@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include "nx2link/language.hpp"
 #include <switch.h>
 #include "gui.hpp"
 #include "nx2link/update.hpp"
@@ -89,7 +90,7 @@ void install_runtime(){
     auto size=static_cast<size_t>(reinterpret_cast<uintptr_t>(nl_runtime_end)-reinterpret_cast<uintptr_t>(nl_runtime_begin));
     nlauncher::launch_trace("runtime.embedded.ready",std::to_string(size));
     {std::error_code ec;if(fs::file_size(final,ec)==size&&!ec){std::ifstream in(final,std::ios::binary);std::vector<uint8_t> existing(size);in.read(reinterpret_cast<char*>(existing.data()),std::streamsize(size));if(in&&nx2link::digest256(existing.data(),existing.size())==nx2link::digest256(nl_runtime_begin,size))return;}}
-    {std::ofstream out(temp,std::ios::binary|std::ios::trunc);out.write(reinterpret_cast<const char*>(nl_runtime_begin),std::streamsize(size));out.close();if(!out)throw std::runtime_error("Não foi possível gravar o carregador no SD");}
+    {std::ofstream out(temp,std::ios::binary|std::ios::trunc);out.write(reinterpret_cast<const char*>(nl_runtime_begin),std::streamsize(size));out.close();if(!out)throw std::runtime_error(nx2link::say("Não foi possível gravar o carregador no SD","Could not write the loader to the SD card"));}
     nlauncher::launch_trace("runtime.file.written");
     bool previous=fs::exists(final);
     if(previous){fs::remove(old);fs::rename(final,old);}
@@ -225,7 +226,7 @@ void work(void* arg){
                 nx2link::Input input{std::filesystem::u8path(Flow::OnCard(job.request.path))};
                 if(tid.empty()){
                     nx2link::Sw1Metadata meta;std::string merr;
-                    if(!nx2link::read_sw1_metadata(input,keys,meta,merr)||meta.base_title_id==0)throw std::runtime_error(merr.empty()?"Title ID indisponível":merr);
+                    if(!nx2link::read_sw1_metadata(input,keys,meta,merr)||meta.base_title_id==0)throw std::runtime_error(merr.empty()?nx2link::say("Title ID indisponível","Title ID unavailable"):merr);
                     char hex[20];std::snprintf(hex,sizeof hex,"%016llx",static_cast<unsigned long long>(meta.base_title_id));tid=hex;
                 }
                 job.sw1_data="sdmc:/switch/n-launcher/"+tid;
@@ -306,14 +307,14 @@ int main(int argc,char** argv){
     Framebuffer fb{};if(R_FAILED(framebufferCreate(&fb,nwindowGetDefault(),1280,720,PIXEL_FORMAT_RGBA_8888,2)))return 1;framebufferMakeLinear(&fb);
     Flow::SetCardRoot("sdmc:");auto canvas=std::make_unique<SwitchFrontend::Ui::Canvas>();Menu menu;std::unique_ptr<Job> job;
     std::string menu_path=argc>0&&argv&&argv[0]?argv[0]:Flow::OnCard(Flow::kMenuNro);
-    bool startup_error=false;
+    bool startup_error=false;nx2link::set_english(Flow::ReadSettings(Flow::kMenuCfg)["language"]=="en"); // (for an error before the menu starts)
     try{
         auto migration=nx2link::migrate_layout("sdmc:/",menu_path);menu_path=migration.executable;
         nx2link::confirm_update(std::filesystem::u8path(menu_path),NX2LINK_VERSION);
         if(lfs_in_place()){char rmsg[512]{};lfs_put_back(rmsg,sizeof rmsg);}
         menu.start();
     }
-    catch(const std::exception& e){startup_error=true;menu.report("Dados preservados",std::string(e.what())+". Feche o aplicativo para organizar as pastas.");}
+    catch(const std::exception& e){startup_error=true;menu.report(nx2link::say("Dados preservados","Data preserved"),std::string(e.what())+nx2link::say(". Feche o aplicativo para organizar as pastas.",". Close the application to organize the folders."));}
     nx2link::UpdateManifest pending_update;
     bool leave=false;
     while(appletMainLoop()){

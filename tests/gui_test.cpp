@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "gui.hpp"
+#include "nx2link/language.hpp"
 #include <cassert>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 int main(int argc,char** argv){
     assert(argc==2);Flow::SetCardRoot(argv[1]);
@@ -54,5 +57,13 @@ int main(int argc,char** argv){
     assert(!Flow::Exists(games[0].Folder()+"/debug"));
     keys={};keys.y=true;enabled.update(keys);for(int i=0;i<8;++i){keys={};keys.down=true;enabled.update(keys);}keys={};keys.a=true;enabled.update(keys);assert(Flow::Exists(games[0].Folder()+"/debug"));
     keys={};keys.a=true;enabled.update(keys);assert(!Flow::Exists(games[0].Folder()+"/debug"));keys={};keys.b=true;enabled.update(keys);
-    std::cout<<"PASS: six synthetic titles, split metadata, accents, actions, busy cancellation, profile persistence, startup-check policy, language toggle, preferences and update confirmation\n";
+    // Messages from below the menu follow its language, a file's kept error too: an .nsp on a card without prod.keys.
+    const std::string lang_dir="/switch/n-launcher/input-language";std::filesystem::create_directories(Flow::OnCard(lang_dir));{std::ofstream(Flow::OnCard(lang_dir+"/No Keys.nsp"),std::ios::binary)<<"PFS0";}
+    auto say_cfg=Flow::ReadSettings(Flow::kMenuCfg);const auto kept_cfg=say_cfg;say_cfg["games"]=lang_dir;say_cfg["language"]="pt";Flow::WriteSettings(Flow::kMenuCfg,say_cfg);
+    auto file_error=[&]{const auto list=Flow::ScanGames(lang_dir);assert(list.size()==1);return list[0].error;};
+    nlauncher::Menu speaker;speaker.start();assert(file_error()=="Coloque prod.keys em /switch/prod.keys");
+    keys={};keys.l=true;speaker.update(keys);keys={};keys.down=true;speaker.update(keys);keys={};keys.a=true;speaker.update(keys);assert(speaker.is_english());assert(file_error()=="Place prod.keys at /switch/prod.keys");
+    nlauncher::Menu speaks_again;nx2link::set_english(false);speaks_again.start();assert(file_error()=="Place prod.keys at /switch/prod.keys");
+    Flow::WriteSettings(Flow::kMenuCfg,kept_cfg);nx2link::set_english(false);std::filesystem::remove_all(Flow::OnCard(lang_dir));
+    std::cout<<"PASS: six synthetic titles, split metadata, accents, actions, busy cancellation, profile persistence, startup-check policy, language toggle, preferences, update confirmation and message language\n";
 }

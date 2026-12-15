@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "gui.hpp"
 #include <cassert>
+#include <filesystem>
 #include <iostream>
 int main(int argc,char** argv){
     assert(argc==2);Flow::SetCardRoot(argv[1]);
@@ -54,5 +55,37 @@ int main(int argc,char** argv){
     assert(!Flow::Exists(games[0].Folder()+"/debug"));
     keys={};keys.y=true;enabled.update(keys);for(int i=0;i<8;++i){keys={};keys.down=true;enabled.update(keys);}keys={};keys.a=true;enabled.update(keys);assert(Flow::Exists(games[0].Folder()+"/debug"));
     keys={};keys.a=true;enabled.update(keys);assert(!Flow::Exists(games[0].Folder()+"/debug"));keys={};keys.b=true;enabled.update(keys);
-    std::cout<<"PASS: six synthetic titles, split metadata, accents, actions, busy cancellation, profile persistence, startup-check policy, language toggle, preferences and update confirmation\n";
+    // Library views, over the larger synthetic folder (40 titles: 14 rows of cards, 5 of covers).
+    auto viewCfg=Flow::ReadSettings(Flow::kMenuCfg);const auto keptCfg=viewCfg;viewCfg["games"]="/switch/n-launcher/input-large";viewCfg.erase("library_view");Flow::WriteSettings(Flow::kMenuCfg,viewCfg);
+    const auto many=Flow::ScanGames("/switch/n-launcher/input-large");assert(many.size()==40);
+    nlauncher::Menu views;views.start();SwitchFrontend::Ui::Canvas canvas;
+    auto press=[&](bool nlauncher::Keys::*key,int times=1){for(int i=0;i<times;++i){nlauncher::Keys one;one.*key=true;views.update(one);views.draw(canvas);}};
+    // The selected game, by the title its options would act on.
+    auto at=[&]{nlauncher::Keys one;one.y=true;views.update(one);one={};one.down=true;views.update(one);one={};one.a=true;const auto title=views.update(one).title;for(int i=0;i<int(many.size());++i)if(many[i].title==title)return i;return -1;};
+    using K=nlauncher::Keys;
+    assert(at()==0);press(&K::right,2);press(&K::up);assert(at()==2); // up on the first row stays
+    press(&K::down);assert(at()==5);press(&K::down,20);assert(at()==39);press(&K::right);assert(at()==39);press(&K::up);assert(at()==36);
+    press(&K::zl);assert(Flow::ReadSettings(Flow::kMenuCfg)["library_view"]=="grid"&&at()==36); // same game in every view
+    press(&K::up);assert(at()==28);press(&K::down,2);assert(at()==36);press(&K::up,9);assert(at()==4);press(&K::left,9);assert(at()==0);
+    press(&K::zl);assert(Flow::ReadSettings(Flow::kMenuCfg)["library_view"]=="list");
+    press(&K::down);assert(at()==1);press(&K::right);assert(at()==10);press(&K::right,9);assert(at()==39);press(&K::left);assert(at()==30);
+    {nlauncher::Menu reopened;reopened.start();reopened.draw(canvas);}
+    assert(Flow::ReadSettings(Flow::kMenuCfg)["library_view"]=="list");
+    // Refreshing keeps the game selected when the list before it changes.
+    const auto hidden=std::filesystem::u8path(Flow::OnCard(many[0].path)),aside=std::filesystem::u8path(Flow::OnCard("/aside"));
+    std::filesystem::rename(hidden,aside);press(&K::x);assert(at()==30);std::filesystem::rename(aside,hidden);press(&K::x);assert(at()==30);
+    press(&K::zr,2);assert(at()==-1);press(&K::zr);assert(at()==0); // (no extracted games: an empty list, drawn)
+    press(&K::l);press(&K::down,4);press(&K::right);press(&K::b);assert(Flow::ReadSettings(Flow::kMenuCfg)["library_view"]=="cards");
+    // Every view and a window over it, at each resolution the console may have; covers come in over several frames.
+    for(int height:{720,1080,1440,2160}){
+        SwitchFrontend::Ui::Canvas sized;sized.Resize(height*16/9,height);
+        for(int view=0;view<3;++view){
+            views.draw(sized);assert(view==0||height==720||views.loading());for(int i=0;i<20;++i)views.draw(sized);assert(!views.loading());
+            press(&K::down,14);views.draw(sized);press(&K::y);views.draw(sized);press(&K::b);press(&K::zl);
+        }
+    }
+    Flow::WriteSettings(Flow::kMenuCfg,keptCfg);
+    nlauncher::Repeat held;assert(held.step(true,true,1000)&&!held.step(false,true,1349)&&held.step(false,true,1350)&&!held.step(false,true,1400)&&held.step(false,true,1430));
+    assert(!held.step(false,false,1500)&&!held.step(false,true,9000));
+    std::cout<<"PASS: six synthetic titles, split metadata, accents, actions, busy cancellation, profile persistence, startup-check policy, language toggle, preferences, update confirmation, library views, held directions and 720p to 4K\n";
 }

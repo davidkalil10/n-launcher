@@ -315,13 +315,16 @@ int main(int argc,char** argv){
     }
     catch(const std::exception& e){startup_error=true;menu.report("Dados preservados",std::string(e.what())+". Feche o aplicativo para organizar as pastas.");}
     nx2link::UpdateManifest pending_update;
-    bool leave=false;
+    bool leave=false;Repeat up,down,left,right;
     while(appletMainLoop()){
         padUpdate(&pad);auto bits=padGetButtonsDown(&pad);Keys k;
         k.a=bits&HidNpadButton_A;k.b=bits&HidNpadButton_B;k.x=bits&HidNpadButton_X;k.y=bits&HidNpadButton_Y;k.plus=bits&HidNpadButton_Plus;k.minus=bits&HidNpadButton_Minus;
-        k.r=bits&HidNpadButton_R;k.l=bits&HidNpadButton_L;k.zr=bits&HidNpadButton_ZR;
+        k.r=bits&HidNpadButton_R;k.l=bits&HidNpadButton_L;k.zl=bits&HidNpadButton_ZL;k.zr=bits&HidNpadButton_ZR;
         if(startup_error){if(k.b||k.plus)break;menu.draw(*canvas);if(!present(fb,*canvas))break;continue;}
-        k.up=bits&HidNpadButton_AnyUp;k.down=bits&HidNpadButton_AnyDown;k.left=bits&HidNpadButton_AnyLeft;k.right=bits&HidNpadButton_AnyRight;
+        // Directions repeat while held. Left and right only in the library: elsewhere they change values.
+        const auto held=padGetButtons(&pad);const auto now=armTicksToNs(armGetSystemTick())/1000000;const bool across=menu.in_library();
+        k.up=up.step(bits&HidNpadButton_AnyUp,held&HidNpadButton_AnyUp,now);k.down=down.step(bits&HidNpadButton_AnyDown,held&HidNpadButton_AnyDown,now);
+        k.left=left.step(bits&HidNpadButton_AnyLeft,across&&(held&HidNpadButton_AnyLeft),now);k.right=right.step(bits&HidNpadButton_AnyRight,across&&(held&HidNpadButton_AnyRight),now);
         bool completed_job=false;
         if(job){
             if(k.b)job->cancel.store(true);

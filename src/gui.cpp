@@ -365,7 +365,7 @@ void Menu::open_update_picker(){
 void Menu::load_cover_entries(){
     cover_entries.clear();
     if(!games.empty()&&!custom_cover_path(games[selected].id).empty()){
-        cover_entries.push_back(std::string("[ORIG] ")+tr("Restaurar capa original do arquivo","Restore original cover from file"));
+        cover_entries.push_back(std::string("[ORIG] ")+tr("Restaurar capa original (apaga a personalizada)","Restore original cover (deletes custom)"));
     }
     std::vector<std::string> files;
     auto subs=Flow::ListFolders(cover_picker,&files);
@@ -381,6 +381,7 @@ void Menu::open_cover_picker(){
     }
     std::error_code ec;
     std::filesystem::create_directories(std::filesystem::u8path(Flow::OnCard(Flow::kCovers)),ec);
+    cover_confirm_restore=false;
     cover_picker=Flow::kCovers;
     load_cover_entries();
     // If /switch/n-launcher/covers has no images or subfolders yet, open at SD root so the user can browse directly.
@@ -616,21 +617,34 @@ Request Menu::update(Keys k){
         return {};
     }
     if(screen==Screen::CoverPicker){
+        if(cover_confirm_restore){
+            if(k.b){cover_confirm_restore=false;return {};}
+            if(k.a){
+                cover_confirm_restore=false;
+                const auto& g=games[selected];
+                clear_custom_cover(g.id);
+                icons.erase(g.id);
+                report(tr("Capa original restaurada","Original cover restored"),
+                       tr("A imagem personalizada foi apagada definitivamente. O jogo voltou a usar a capa original do arquivo.",
+                          "The custom image has been permanently deleted. The game is back to using the original cover from the file."));
+            }
+            return {};
+        }
         if(k.up&&cover_cursor>0)--cover_cursor;
         if(k.down&&cover_cursor+1<int(cover_entries.size()))++cover_cursor;
-        auto restore_original=[&]{
+        auto ask_restore=[&]{
             const auto& g=games[selected];
-            const bool had=clear_custom_cover(g.id);
-            icons.erase(g.id);
-            report(tr("Capa original","Original cover"),
-                   had?tr("Capa personalizada removida. O jogo voltou a usar a capa original do arquivo.","Custom cover removed. The game is back to using the original cover from the file.")
-                      :tr("Este jogo já está usando a capa original do arquivo.","This game is already using the original cover from the file."));
+            if(custom_cover_path(g.id).empty()){
+                report(tr("Capa original","Original cover"),tr("Este jogo já está usando a capa original do arquivo.","This game is already using the original cover from the file."));
+                return;
+            }
+            cover_confirm_restore=true;
         };
-        if(k.x){restore_original();return {};}
+        if(k.x){ask_restore();return {};}
         if(k.b){if(cover_picker=="/")screen=Screen::Options;else{cover_picker=parent(cover_picker);load_cover_entries();}return {};}
         if(k.a&&!cover_entries.empty()){
             const std::string& item=cover_entries[cover_cursor];
-            if(item.rfind("[ORIG] ",0)==0){restore_original();return {};}
+            if(item.rfind("[ORIG] ",0)==0){ask_restore();return {};}
             const bool is_dir=item.rfind("[DIR] ",0)==0;
             const std::string name=item.substr(6);
             const std::string full=(cover_picker=="/"?"":cover_picker)+"/"+name;
@@ -1173,16 +1187,33 @@ void Menu::draw(Canvas& canvas){
             }
             text(c,273,574,tr("A  Selecionar/Abrir  ·  X  Automático  ·  B  Voltar","A  Select/Open  ·  X  Automatic  ·  B  Back"),17,accent);
         }else if(screen==Screen::CoverPicker){
-            text(c,270,171,tr("Capa personalizada (.jpg / .png)","Custom cover (.jpg / .png)"),26);
-            text(c,270,204,fit(cover_picker,730,15),15,accent);
-            if(cover_entries.empty())text(c,273,274,tr("Nenhuma imagem (.jpg/.png) ou subpasta aqui.","No images (.jpg/.png) or subfolders here."),19,muted);
-            int first=cover_cursor/6*6;
-            for(int i=first;i<std::min(first+6,int(cover_entries.size()));++i){
-                int y=229+(i-first)*47;
-                c.FillRoundRect(265,y,750,42,8,i==cover_cursor?MakeColor(36,72,69):bg);
-                text(c,282,y+28,fit(cover_entries[i],705,18),18,i==cover_cursor?accent:white);
+            if(cover_confirm_restore){
+                const auto& g=games[selected];
+                const std::string cur=custom_cover_path(g.id);
+                text(c,270,175,tr("Restaurar capa original?","Restore original cover?"),28);
+                text(c,270,212,fit(g.title,730,18),18,accent);
+                const std::string msg=english
+                    ?("The custom cover saved at:\nSD:"+cur+"\n\nwill be PERMANENTLY DELETED.\n\nThe game will return to using the original cover embedded in the file.")
+                    :("A imagem personalizada salva em:\nSD:"+cur+"\n\nserá APAGADA DEFINITIVAMENTE.\n\nO jogo voltará a usar a capa original embutida no arquivo.");
+                int y=258;std::istringstream iss(msg);std::string para;
+                while(std::getline(iss,para)){
+                    auto lines=wrap(para,19,720);
+                    if(lines.empty())y+=16;
+                    else for(const auto& l:lines){text(c,272,y,l,19,para.find("DEFINITIVAMENTE")!=std::string::npos||para.find("PERMANENTLY")!=std::string::npos?warn:white);y+=29;}
+                }
+                text(c,273,574,tr("A  Confirmar e apagar   ·   B  Cancelar","A  Confirm and delete   ·   B  Cancel"),18,warn);
+            }else{
+                text(c,270,171,tr("Capa personalizada (.jpg / .png)","Custom cover (.jpg / .png)"),26);
+                text(c,270,204,fit(cover_picker,730,15),15,accent);
+                if(cover_entries.empty())text(c,273,274,tr("Nenhuma imagem (.jpg/.png) ou subpasta aqui.","No images (.jpg/.png) or subfolders here."),19,muted);
+                int first=cover_cursor/6*6;
+                for(int i=first;i<std::min(first+6,int(cover_entries.size()));++i){
+                    int y=229+(i-first)*47;
+                    c.FillRoundRect(265,y,750,42,8,i==cover_cursor?MakeColor(36,72,69):bg);
+                    text(c,282,y+28,fit(cover_entries[i],705,18),18,i==cover_cursor?accent:white);
+                }
+                text(c,273,574,tr("A  Aplicar/Abrir  ·  X  Restaurar original  ·  B  Subir/Voltar","A  Apply/Open  ·  X  Restore original  ·  B  Up/Back"),16,accent);
             }
-            text(c,273,574,tr("A  Aplicar/Abrir  ·  X  Restaurar original  ·  B  Subir/Voltar","A  Apply/Open  ·  X  Restore original  ·  B  Up/Back"),16,accent);
         }else if(screen==Screen::DeleteConfirm){
             const auto& g=games[selected];
             const bool is_nup=g.format=="nup"&&!g.is_switch1;

@@ -116,7 +116,9 @@ int main(int argc,char** argv){
         assert(std::filesystem::exists(custom_dest)&&std::filesystem::exists(orig_cache));
         cm.draw(canvas);
         hit(&K::y);hit(&K::down,9);hit(&K::a); // Reopen CoverPicker -> first entry is [ORIG] Restore original
-        hit(&K::a);hit(&K::a);                 // Restore original -> dismiss message
+        hit(&K::a);hit(&K::b);                 // Open restore confirmation -> cancel with B -> custom cover kept
+        assert(std::filesystem::exists(custom_dest));
+        hit(&K::a);hit(&K::a);hit(&K::a);      // Open restore confirmation -> confirm with A -> dismiss message
         assert(!std::filesystem::exists(custom_dest)&&std::filesystem::exists(orig_cache));
         std::filesystem::remove(sample_ok);std::filesystem::remove(sample_bad);
     }

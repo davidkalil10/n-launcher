@@ -81,7 +81,7 @@ Requires **kaiHEN `20261201.1` or newer** (recommended for `romfs.replace`, `mai
 
 ## Switch 1 (NSP / XCI — Opt-in Direct 64-bit Boot, no extraction)
 
-Optional per-game boot mode (**`Y → Game options → Boot mode: Direct 64-bit boot (no extract)`**). Runs 64-bit `.nsp` / `.xci` Switch 1 titles directly via the dedicated `n-launcher-sw1.nro` loader (based on `nx2-flow v0.9.2`) without extracting files or needing a LayeredFS donor. Requires a one-time extraction of the Switch 1 `compat` modules (`L → Settings → SW1 compat modules` while hbmenu is opened over any Switch 1 title) and `prod.keys`. **LayeredFS (extraction)** remains the default for all Switch 1 titles (including `.nsz`, 32-bit titles, and titles that prefer LayeredFS such as *Link's Awakening*).
+Optional per-game boot mode (**`Y → Game options → Boot mode: Direct 64-bit boot (no extract)`**). Runs 64-bit `.nsp` / `.xci` Switch 1 titles directly via the dedicated `n-launcher-sw1.nro` loader (based on `nx2-flow v0.9.2`) without extracting files or needing a LayeredFS donor. Requires a one-time extraction of the Switch 1 `compat` modules (`L → Settings → SW1 compat modules` while hbmenu is opened over any Switch 1 title) and `prod.keys`. When enabled, an optional per-game **In-game overlay (+ & − 2s)** toggle (`Off` by default) is also available in `Y → Game options`. **LayeredFS (extraction)** remains the default for all Switch 1 titles (including `.nsz`, 32-bit titles, and titles that prefer LayeredFS such as *Link's Awakening*).
 
 | Title | Format | Status | Version | Notes |
 |---|---|---|---|---|

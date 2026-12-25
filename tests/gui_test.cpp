@@ -144,8 +144,18 @@ int main(int argc,char** argv){
         assert(Flow::ReadSettings(std::string(Flow::kHome)+"/"+sw1_id+"/game.cfg")["sw1_direct"]=="1");
         one={};one.a=true;
         assert(sm.update(one).action==nlauncher::Action::LaunchSw1Direct);
+        // Toggle in-game overlay (row 11, only shown when sw1_direct is enabled)
         one={};one.y=true;sm.update(one);
-        for(int i=0;i<10;++i){one={};one.down=true;sm.update(one);}
+        for(int i=0;i<11;++i){one={};one.down=true;sm.update(one);}
+        one={};one.a=true;sm.update(one); // enable overlay -> shows info message
+        sm.draw(canvas);
+        one={};one.a=true;sm.update(one); // dismiss info message
+        assert(Flow::ReadSettings(std::string(Flow::kHome)+"/"+sw1_id+"/game.cfg")["overlay"]=="on");
+        one={};one.y=true;sm.update(one);
+        for(int i=0;i<11;++i){one={};one.down=true;sm.update(one);}
+        one={};one.a=true;sm.update(one); // disable overlay
+        assert(Flow::ReadSettings(std::string(Flow::kHome)+"/"+sw1_id+"/game.cfg")["overlay"].empty());
+        one={};one.up=true;sm.update(one);
         one={};one.a=true;sm.update(one); // disable sw1_direct
         one={};one.b=true;sm.update(one);
         assert(Flow::ReadSettings(std::string(Flow::kHome)+"/"+sw1_id+"/game.cfg")["sw1_direct"].empty());

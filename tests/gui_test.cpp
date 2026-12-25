@@ -95,7 +95,32 @@ int main(int argc,char** argv){
         }
     }
     Flow::WriteSettings(Flow::kMenuCfg,keptCfg);
+    // Custom cover picker: reject corrupt image, apply valid image to covers/<id>.jpg, preserve cache/<id>.jpg, and restore original.
+    {
+        nlauncher::Menu cm;cm.start();
+        const std::string cid=games[0].id;
+        const auto orig_cache=std::filesystem::u8path(Flow::OnCard(std::string(Flow::kCache)+"/"+cid+".jpg"));
+        const auto custom_dest=std::filesystem::u8path(Flow::OnCard(std::string(Flow::kCovers)+"/"+cid+".jpg"));
+        const auto sample_ok=std::filesystem::u8path(Flow::OnCard(std::string(Flow::kCovers)+"/a_good.jpg"));
+        const auto sample_bad=std::filesystem::u8path(Flow::OnCard(std::string(Flow::kCovers)+"/b_bad.jpg"));
+        std::filesystem::create_directories(sample_ok.parent_path());
+        assert(std::filesystem::exists(orig_cache));
+        std::filesystem::copy_file(orig_cache,sample_ok,std::filesystem::copy_options::overwrite_existing);
+        {std::ofstream(sample_bad,std::ios::binary)<<"not-a-jpeg";}
+        auto hit=[&](bool nlauncher::Keys::*key,int times=1){for(int i=0;i<times;++i){nlauncher::Keys one;one.*key=true;cm.update(one);cm.draw(canvas);}};
+        hit(&K::y);hit(&K::down,9);hit(&K::a); // Open CoverPicker (starts in /switch/n-launcher/covers since images exist)
+        hit(&K::down);hit(&K::a);hit(&K::a);   // Pick b_bad.jpg -> rejected -> dismiss message
+        assert(!std::filesystem::exists(custom_dest));
+        hit(&K::y);hit(&K::down,9);hit(&K::a); // Reopen CoverPicker
+        hit(&K::a);hit(&K::a);                 // Pick a_good.jpg -> applied -> dismiss message
+        assert(std::filesystem::exists(custom_dest)&&std::filesystem::exists(orig_cache));
+        cm.draw(canvas);
+        hit(&K::y);hit(&K::down,9);hit(&K::a); // Reopen CoverPicker -> first entry is [ORIG] Restore original
+        hit(&K::a);hit(&K::a);                 // Restore original -> dismiss message
+        assert(!std::filesystem::exists(custom_dest)&&std::filesystem::exists(orig_cache));
+        std::filesystem::remove(sample_ok);std::filesystem::remove(sample_bad);
+    }
     nlauncher::Repeat held;assert(held.step(true,true,1000)&&!held.step(false,true,1349)&&held.step(false,true,1350)&&!held.step(false,true,1400)&&held.step(false,true,1430));
     assert(!held.step(false,false,1500)&&!held.step(false,true,9000));
-    std::cout<<"PASS: six synthetic titles, split metadata, accents, actions, busy cancellation, profile persistence, startup-check policy, language toggle, preferences, update confirmation, message language, library views, held directions and 720p to 4K\n";
+    std::cout<<"PASS: six synthetic titles, split metadata, accents, actions, busy cancellation, profile persistence, startup-check policy, language toggle, preferences, update confirmation, message language, library views, custom cover picker/restore, held directions and 720p to 4K\n";
 }

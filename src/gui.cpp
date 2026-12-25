@@ -24,14 +24,15 @@ const u32 focus_fill=MakeColor(36,72,69),well=MakeColor(35,48,63),warn=MakeColor
 // What each view has on screen: games across and rows down.
 struct Shape {int columns,rows;};
 constexpr Shape shape(View v){return v==View::Grid?Shape{8,3}:v==View::List?Shape{1,9}:Shape{3,3};}
-// The picture at side x side, each new pixel the average of the old ones it covers.
+// The picture at side x side, center-cropped to a square when rectangular, each new pixel the average of the old ones it covers.
 Image scaled(const Image& i,int side){
     Image out;out.w=out.h=side;out.px.resize(std::size_t(side)*side);
-    if(side>i.w||side>i.h){ // Larger than the picture: between its pixels.
+    const int sq=std::min(i.w,i.h),ox=(i.w-sq)/2,oy=(i.h-sq)/2;
+    if(side>sq){ // Larger than the picture: between its pixels.
         for(int y=0;y<side;++y)for(int x=0;x<side;++x){
-            const float fx=std::clamp((x+.5f)*i.w/side-.5f,0.f,float(i.w-1)),fy=std::clamp((y+.5f)*i.h/side-.5f,0.f,float(i.h-1));
-            const int x0=int(fx),y0=int(fy),x1=std::min(x0+1,i.w-1),y1=std::min(y0+1,i.h-1);
-            const u32 wx=u32((fx-x0)*256),wy=u32((fy-y0)*256);
+            const float fx=std::clamp((x+.5f)*sq/side-.5f,0.f,float(sq-1)),fy=std::clamp((y+.5f)*sq/side-.5f,0.f,float(sq-1));
+            const int x0=ox+int(fx),y0=oy+int(fy),x1=std::min(x0+1,ox+sq-1),y1=std::min(y0+1,oy+sq-1);
+            const u32 wx=u32((fx-int(fx))*256),wy=u32((fy-int(fy))*256);
             const u32 p[4]={i.px[std::size_t(y0)*i.w+x0],i.px[std::size_t(y0)*i.w+x1],i.px[std::size_t(y1)*i.w+x0],i.px[std::size_t(y1)*i.w+x1]};
             u8 v[3];
             for(int k=0;k<3;++k){const auto at=[&](int n){return (p[n]>>(8*k))&0xff;};
@@ -41,13 +42,42 @@ Image scaled(const Image& i,int side){
         return out;
     }
     for(int y=0;y<side;++y)for(int x=0;x<side;++x){
-        const int x0=x*i.w/side,x1=std::max(x0+1,(x+1)*i.w/side),y0=y*i.h/side,y1=std::max(y0+1,(y+1)*i.h/side);
+        const int x0=ox+x*sq/side,x1=ox+std::max(x*sq/side+1,(x+1)*sq/side),y0=oy+y*sq/side,y1=oy+std::max(y*sq/side+1,(y+1)*sq/side);
         u32 sum[3]={};
         for(int yy=y0;yy<y1;++yy)for(int xx=x0;xx<x1;++xx)for(int k=0;k<3;++k)sum[k]+=(i.px[std::size_t(yy)*i.w+xx]>>(8*k))&0xff;
         const u32 n=u32(x1-x0)*u32(y1-y0);
         out.px[std::size_t(y)*side+x]=MakeColor(u8(sum[0]/n),u8(sum[1]/n),u8(sum[2]/n));
     }
     return out;
+}
+std::string lower_ext(const std::string& name){
+    const auto dot=name.rfind('.');
+    if(dot==std::string::npos)return {};
+    std::string ext=name.substr(dot);
+    std::transform(ext.begin(),ext.end(),ext.begin(),[](unsigned char ch){return char(std::tolower(ch));});
+    return ext;
+}
+bool is_cover_image(const std::string& name){
+    const auto ext=lower_ext(name);
+    return ext==".jpg"||ext==".jpeg"||ext==".png";
+}
+std::string custom_cover_path(const std::string& id){
+    if(id.empty())return {};
+    for(const char* ext:{".jpg",".jpeg",".png"}){
+        const std::string p=std::string(Flow::kCovers)+"/"+id+ext;
+        if(Flow::Exists(p))return p;
+    }
+    return {};
+}
+bool clear_custom_cover(const std::string& id){
+    if(id.empty())return false;
+    bool removed=false;
+    for(const char* ext:{".jpg",".jpeg",".png"}){
+        const std::string p=std::string(Flow::kCovers)+"/"+id+ext;
+        std::error_code ec;
+        if(std::filesystem::remove(std::filesystem::u8path(Flow::OnCard(p)),ec)&&!ec)removed=true;
+    }
+    return removed;
 }
 }
 // The canvas in the menu's units, 1280x720 whatever its size. Edges are rounded to pixels, not widths, so that what touches
@@ -249,7 +279,12 @@ const Image* Menu::cover(const Flow::Game& g,int side,int& budget){
     if(it==icons.end()){
         if(budget<=0){covers_left=true;return nullptr;}
         it=icons.try_emplace(key).first;
-        if(!g.id.empty()){--budget;Images::LoadFile(Flow::OnCard(std::string(Flow::kCache)+"/"+g.id+".jpg"),it->second.full,scale>2?512:256);}
+        if(!g.id.empty()){
+            --budget;
+            const std::string custom=custom_cover_path(g.id);
+            const std::string art_path=!custom.empty()?custom:(std::string(Flow::kCache)+"/"+g.id+".jpg");
+            Images::LoadFile(Flow::OnCard(art_path),it->second.full,scale>2?512:256);
+        }
     }
     auto& c=it->second;
     if(c.full.Empty())return nullptr;
@@ -326,6 +361,32 @@ void Menu::open_update_picker(){
     upd_picker=Flow::IsFolder(folder)?folder:"/";
     load_update_entries();
     screen=Screen::UpdatePicker;
+}
+void Menu::load_cover_entries(){
+    cover_entries.clear();
+    if(!games.empty()&&!custom_cover_path(games[selected].id).empty()){
+        cover_entries.push_back(std::string("[ORIG] ")+tr("Restaurar capa original do arquivo","Restore original cover from file"));
+    }
+    std::vector<std::string> files;
+    auto subs=Flow::ListFolders(cover_picker,&files);
+    for(const auto& d:subs)cover_entries.push_back("[DIR] "+d);
+    for(const auto& f:files)if(is_cover_image(f))cover_entries.push_back("[IMG] "+f);
+    cover_cursor=0;
+}
+void Menu::open_cover_picker(){
+    const auto& g=games[selected];
+    if(g.id.empty()){
+        report(tr("Capa do jogo","Game cover"),tr("Abra ou prepare este jogo uma vez para identificar o Title ID primeiro.","Open or prepare this game once to identify its Title ID first."));
+        return;
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(std::filesystem::u8path(Flow::OnCard(Flow::kCovers)),ec);
+    cover_picker=Flow::kCovers;
+    load_cover_entries();
+    // If /switch/n-launcher/covers has no images or subfolders yet, open at SD root so the user can browse directly.
+    const bool has_nav=std::any_of(cover_entries.begin(),cover_entries.end(),[](const std::string& e){return e.rfind("[IMG] ",0)==0||e.rfind("[DIR] ",0)==0;});
+    if(!has_nav){cover_picker="/";load_cover_entries();}
+    screen=Screen::CoverPicker;
 }
 void Menu::open_memory(){
     if(games[selected].id.empty()){report(tr("Título não identificado","Unidentified title"),tr("Verifique o NUP antes de configurar o perfil.","Inspect the NUP before configuring its profile."));return;}
@@ -554,6 +615,51 @@ Request Menu::update(Keys k){
         }
         return {};
     }
+    if(screen==Screen::CoverPicker){
+        if(k.up&&cover_cursor>0)--cover_cursor;
+        if(k.down&&cover_cursor+1<int(cover_entries.size()))++cover_cursor;
+        auto restore_original=[&]{
+            const auto& g=games[selected];
+            const bool had=clear_custom_cover(g.id);
+            icons.erase(g.id);
+            report(tr("Capa original","Original cover"),
+                   had?tr("Capa personalizada removida. O jogo voltou a usar a capa original do arquivo.","Custom cover removed. The game is back to using the original cover from the file.")
+                      :tr("Este jogo já está usando a capa original do arquivo.","This game is already using the original cover from the file."));
+        };
+        if(k.x){restore_original();return {};}
+        if(k.b){if(cover_picker=="/")screen=Screen::Options;else{cover_picker=parent(cover_picker);load_cover_entries();}return {};}
+        if(k.a&&!cover_entries.empty()){
+            const std::string& item=cover_entries[cover_cursor];
+            if(item.rfind("[ORIG] ",0)==0){restore_original();return {};}
+            const bool is_dir=item.rfind("[DIR] ",0)==0;
+            const std::string name=item.substr(6);
+            const std::string full=(cover_picker=="/"?"":cover_picker)+"/"+name;
+            if(is_dir){cover_picker=full;load_cover_entries();return {};}
+            const auto& g=games[selected];
+            SwitchFrontend::Ui::Image probe;
+            if(!Images::LoadFile(Flow::OnCard(full),probe,64)||probe.Empty()){
+                report(tr("Imagem inválida","Invalid image"),name+tr("\nNão foi possível ler esta imagem. Use um arquivo .jpg ou .png válido.","\nCould not read this image. Please choose a valid .jpg or .png file."));
+                return {};
+            }
+            const std::string ext=lower_ext(name)==".png"?".png":".jpg";
+            const std::string dest=std::string(Flow::kCovers)+"/"+g.id+ext;
+            std::error_code ec;
+            std::filesystem::create_directories(std::filesystem::u8path(Flow::OnCard(Flow::kCovers)),ec);
+            if(full!=dest){
+                std::filesystem::copy_file(std::filesystem::u8path(Flow::OnCard(full)),std::filesystem::u8path(Flow::OnCard(dest)),std::filesystem::copy_options::overwrite_existing,ec);
+                if(ec){report(tr("Não foi possível salvar a capa","Could not save cover"),ec.message());return {};}
+                for(const char* other:{".jpg",".jpeg",".png"}){
+                    const std::string p=std::string(Flow::kCovers)+"/"+g.id+other;
+                    if(p!=dest){std::error_code rec;std::filesystem::remove(std::filesystem::u8path(Flow::OnCard(p)),rec);}
+                }
+            }
+            icons.erase(g.id);
+            report(tr("Capa personalizada aplicada","Custom cover applied"),
+                   name+tr("\nSalva em SD:/switch/n-launcher/covers/. Você pode restaurar a capa original do arquivo quando quiser em Y → Opções → Capa do jogo.",
+                           "\nSaved to SD:/switch/n-launcher/covers/. You can restore the original cover from the file anytime in Y → Options → Game cover."));
+        }
+        return {};
+    }
     if(screen==Screen::DeleteConfirm){
         if(k.b){screen=Screen::Options;return {};}
         const auto& g=games[selected];
@@ -642,7 +748,7 @@ Request Menu::update(Keys k){
     }
     if(screen==Screen::Options){
         if(k.b){screen=Screen::Library;return {};}
-        const int max_row=8;
+        const int max_row=9;
         if(k.up&&cursor>0)--cursor;
         if(k.down&&cursor<max_row)++cursor;
         if(k.a){
@@ -712,6 +818,7 @@ Request Menu::update(Keys k){
                     return {};
                 }
                 if(cursor==8)return {};
+                if(cursor==9){open_cover_picker();return {};}
                 screen=Screen::Library;return {};
             }
             if(cursor==0){open_memory();return {};}
@@ -763,6 +870,7 @@ Request Menu::update(Keys k){
                 }
                 return {};
             }
+            if(cursor==9){open_cover_picker();return {};}
             screen=Screen::Library;return request(cursor==1?Action::Prepare:cursor==2?Action::Inspect:cursor==3?Action::Probe:cursor==4?Action::Logs:Action::None);
         }
         return {};
@@ -975,8 +1083,8 @@ void Menu::draw(Canvas& canvas){
                 }
             }
             text(c,270,175,tr("Opções do jogo","Game options"),28);text(c,270,210,fit(sub,730,18),18,muted);
-            std::string row_str[9];
-            const int nrows=9;
+            std::string row_str[10];
+            const int nrows=10;
             int active_mods=0;
             for(const auto& m:mod_entries)if(m.enabled)++active_mods;
             const std::string mods_row=!mod_entries.empty()
@@ -984,6 +1092,9 @@ void Menu::draw(Canvas& canvas){
                     ?(std::string("Mods: ")+std::to_string(active_mods)+" / "+std::to_string(mod_entries.size())+tr(" ativos…"," active…"))
                     :(std::string(tr("Mods: Nenhum ativo (","Mods: None active ("))+std::to_string(mod_entries.size())+tr(" disp.)…"," avail.)…")))
                 :tr("Mods: Configurar pasta / ver instruções…","Mods: Set up folder / view instructions…");
+            const std::string cover_row=!custom_cover_path(g.id).empty()
+                ?tr("Capa do jogo: Personalizada (alterar / restaurar)…","Game cover: Custom (change / restore)…")
+                :tr("Capa do jogo: Padrão do arquivo (definir personalizada)…","Game cover: Default from file (set custom)…");
             if(g.is_switch1){
                 const std::string upd=g.format!="nup"?effective_update(g):std::string{};
                 row_str[0]=tr("Doador (LayeredFS)","Donor title (LayeredFS)");
@@ -1015,6 +1126,7 @@ void Menu::draw(Canvas& canvas){
                 row_str[8]=g.format=="nup"?std::string(tr("DLC: Não disponível para NUP","DLC: Not available for NUP"))
                           :dlc_is_off(g)?std::string(tr("DLC: Desligado (jogar sem DLC)","DLC: Off (play without DLC)"))+found
                           :std::string(tr("DLC: Ligado (extrair e usar)","DLC: On (extract and use)"))+found;
+                row_str[9]=cover_row;
             }else{
                 row_str[0]=tr("Memória por jogo","Per-game memory");
                 row_str[1]=tr("Preparar e verificar jogo","Prepare and verify game");
@@ -1027,11 +1139,12 @@ void Menu::draw(Canvas& canvas){
                 row_str[8]=opt_debug_log
                     ?tr("Log detalhado (debug): Ligado","Detailed debug log: On")
                     :tr("Log detalhado (debug): Desligado","Detailed debug log: Off");
+                row_str[9]=cover_row;
             }
-            const int rstep=nrows>8?35:39;
-            const int rh=nrows>8?31:34;
-            const int rty=nrows>8?21:23;
-            const int rtop=nrows>8?222:226;
+            const int rstep=nrows>9?32:(nrows>8?35:39);
+            const int rh=nrows>9?29:(nrows>8?31:34);
+            const int rty=nrows>9?20:(nrows>8?21:23);
+            const int rtop=nrows>9?218:(nrows>8?222:226);
             const int rfs=nrows>8?16:17;
             for(int i=0;i<nrows;++i){int y=rtop+i*rstep;c.FillRoundRect(265,y,750,rh,9,cursor==i?MakeColor(36,72,69):bg);text(c,284,y+rty,fit(row_str[i],710,rfs),rfs,cursor==i?accent:white);}
             text(c,272,564,tr("A  Selecionar   ·   B  Voltar","A  Select   ·   B  Back"),18,muted);
@@ -1059,6 +1172,17 @@ void Menu::draw(Canvas& canvas){
                 text(c,282,y+28,fit(upd_entries[i],705,18),18,i==upd_cursor?accent:white);
             }
             text(c,273,574,tr("A  Selecionar/Abrir  ·  X  Automático  ·  B  Voltar","A  Select/Open  ·  X  Automatic  ·  B  Back"),17,accent);
+        }else if(screen==Screen::CoverPicker){
+            text(c,270,171,tr("Capa personalizada (.jpg / .png)","Custom cover (.jpg / .png)"),26);
+            text(c,270,204,fit(cover_picker,730,15),15,accent);
+            if(cover_entries.empty())text(c,273,274,tr("Nenhuma imagem (.jpg/.png) ou subpasta aqui.","No images (.jpg/.png) or subfolders here."),19,muted);
+            int first=cover_cursor/6*6;
+            for(int i=first;i<std::min(first+6,int(cover_entries.size()));++i){
+                int y=229+(i-first)*47;
+                c.FillRoundRect(265,y,750,42,8,i==cover_cursor?MakeColor(36,72,69):bg);
+                text(c,282,y+28,fit(cover_entries[i],705,18),18,i==cover_cursor?accent:white);
+            }
+            text(c,273,574,tr("A  Aplicar/Abrir  ·  X  Restaurar original  ·  B  Subir/Voltar","A  Apply/Open  ·  X  Restore original  ·  B  Up/Back"),16,accent);
         }else if(screen==Screen::DeleteConfirm){
             const auto& g=games[selected];
             const bool is_nup=g.format=="nup"&&!g.is_switch1;

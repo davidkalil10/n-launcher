@@ -737,7 +737,7 @@ static void nl_homebrew_find(void) {
             nl_homebrew[2 * nl_homebrew_count - 1] = mi.addr + mi.size;
         else {
             extending = 0;
-            if ((mi.type == 3 || mi.type == 8) && (mi.perm & Perm_X) && mi.size >= 0x80 && nl_homebrew_count < NL_HOMEBREW_MAX &&
+            if ((mi.type == 3 || mi.type == 8) && (mi.perm & (Perm_R | Perm_X)) == (Perm_R | Perm_X) && mi.size >= 0x80 && nl_homebrew_count < NL_HOMEBREW_MAX &&
                 !memcmp((const u8 *)mi.addr + 8, "HOMEBREW", 8)) {
                 nl_homebrew[2 * nl_homebrew_count] = mi.addr;
                 nl_homebrew[2 * nl_homebrew_count + 1] = mi.addr + mi.size;

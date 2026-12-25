@@ -69,13 +69,32 @@ std::string custom_cover_path(const std::string& id){
     }
     return {};
 }
+bool copy_card_file(const std::string& from_card,const std::string& to_card,std::string& err){
+    std::FILE* in=std::fopen(Flow::OnCard(from_card).c_str(),"rb");
+    if(!in){err="Could not open source file";return false;}
+    std::FILE* out=std::fopen(Flow::OnCard(to_card).c_str(),"wb");
+    if(!out){std::fclose(in);err="Could not create destination file";return false;}
+    std::vector<char> buf(64*1024);
+    bool ok=true;
+    for(;;){
+        const std::size_t n=std::fread(buf.data(),1,buf.size(),in);
+        if(n==0){ok=std::ferror(in)==0;break;}
+        if(std::fwrite(buf.data(),1,n,out)!=n){ok=false;break;}
+    }
+    std::fclose(in);
+    if(std::fclose(out)!=0||!ok){
+        std::remove(Flow::OnCard(to_card).c_str());
+        err="Could not write destination file";
+        return false;
+    }
+    return true;
+}
 bool clear_custom_cover(const std::string& id){
     if(id.empty())return false;
     bool removed=false;
     for(const char* ext:{".jpg",".jpeg",".png"}){
         const std::string p=std::string(Flow::kCovers)+"/"+id+ext;
-        std::error_code ec;
-        if(std::filesystem::remove(std::filesystem::u8path(Flow::OnCard(p)),ec)&&!ec)removed=true;
+        if(std::remove(Flow::OnCard(p).c_str())==0)removed=true;
     }
     return removed;
 }
@@ -379,8 +398,7 @@ void Menu::open_cover_picker(){
         report(tr("Capa do jogo","Game cover"),tr("Abra ou prepare este jogo uma vez para identificar o Title ID primeiro.","Open or prepare this game once to identify its Title ID first."));
         return;
     }
-    std::error_code ec;
-    std::filesystem::create_directories(std::filesystem::u8path(Flow::OnCard(Flow::kCovers)),ec);
+    Flow::MakeFolders(Flow::kCovers);
     cover_confirm_restore=false;
     cover_picker=Flow::kCovers;
     load_cover_entries();
@@ -657,14 +675,13 @@ Request Menu::update(Keys k){
             }
             const std::string ext=lower_ext(name)==".png"?".png":".jpg";
             const std::string dest=std::string(Flow::kCovers)+"/"+g.id+ext;
-            std::error_code ec;
-            std::filesystem::create_directories(std::filesystem::u8path(Flow::OnCard(Flow::kCovers)),ec);
+            Flow::MakeFolders(Flow::kCovers);
             if(full!=dest){
-                std::filesystem::copy_file(std::filesystem::u8path(Flow::OnCard(full)),std::filesystem::u8path(Flow::OnCard(dest)),std::filesystem::copy_options::overwrite_existing,ec);
-                if(ec){report(tr("Não foi possível salvar a capa","Could not save cover"),ec.message());return {};}
+                std::string cerr;
+                if(!copy_card_file(full,dest,cerr)){report(tr("Não foi possível salvar a capa","Could not save cover"),cerr);return {};}
                 for(const char* other:{".jpg",".jpeg",".png"}){
                     const std::string p=std::string(Flow::kCovers)+"/"+g.id+other;
-                    if(p!=dest){std::error_code rec;std::filesystem::remove(std::filesystem::u8path(Flow::OnCard(p)),rec);}
+                    if(p!=dest)std::remove(Flow::OnCard(p).c_str());
                 }
             }
             icons.erase(g.id);

@@ -1,3 +1,4 @@
+#include "nx2link/language.hpp"
 #include <switch.h>
 #include "nx2link/loader_probe.hpp"
 #include "nx2link/module_lease.hpp"
@@ -42,27 +43,27 @@ bool permissions(uint64_t base) {
     return true;
 }
 std::string failed(const char* phase,u32 rc) {
-    char text[240];std::snprintf(text,sizeof(text),"FALHOU: %s (0x%08x).\nDetalhes: /switch/n-launcher/logs/loader-probe.log",phase,rc);
+    char text[240];std::snprintf(text,sizeof(text),say("FALHOU: %s (0x%08x).\nDetalhes: /switch/n-launcher/logs/loader-probe.log","FAILED: %s (0x%08x).\nDetails: /switch/n-launcher/logs/loader-probe.log"),phase,rc);
     log("FAIL %s rc=%08x",phase,rc);return text;
 }
 }
 std::string run_loader_probe() {
-    if(blocked)return "Teste bloqueado nesta execucao por falha de mapeamento.\nSaia da NRO; nao repita a chamada nesta instancia.";
+    if(blocked)return say("Teste bloqueado nesta execucao por falha de mapeamento.\nSaia da NRO; nao repita a chamada nesta instancia.","Test blocked in this run after a mapping failure.\nExit the NRO; do not repeat the call in this instance.");
     log("\nNX2 Link %s - synthetic loader proof; no game modules",NX2LINK_VERSION);
     const Handle session=smGetServiceOverride(smEncodeName("ldr:ro"));
-    if(session==INVALID_HANDLE){log("FAIL: no inherited ldr:ro session");return "Servico ldr:ro nao fornecido pelo ambiente atual.\nNenhuma ativacao ou mudanca de ambiente foi tentada.";}
+    if(session==INVALID_HANDLE){log("FAIL: no inherited ldr:ro session");return say("Servico ldr:ro nao fornecido pelo ambiente atual.\nNenhuma ativacao ou mudanca de ambiente foi tentada.","The current environment does not provide the ldr:ro service.\nNo activation or environment change was attempted.");}
     KaihenBackend backend;serviceCreate(&backend.ro,session);backend.ro.own_handle=0;
     for(unsigned cycle=0;cycle<3;++cycle) {
         auto* image=static_cast<unsigned char*>(std::aligned_alloc(0x1000,sizeof(fixture_image)));
         void* bss=std::aligned_alloc(0x1000,0x1000);
-        if(!image||!bss){backend.release(image,bss);return failed("alocacao",0);}
+        if(!image||!bss){backend.release(image,bss);return failed(say("alocacao","allocation"),0);}
         std::memcpy(image,fixture_image,sizeof(fixture_image));std::memset(bss,0,0x1000);
         armDCacheFlush(image,sizeof(fixture_image));armDCacheFlush(bss,0x1000);
         ModuleLease lease(backend,image,bss);
         log("cycle %u: LoadNro begin",cycle+1);
         const u32 load_rc=lease.load(sizeof(fixture_image),0x1000);
         log("cycle %u: LoadNro rc=%08x base=%llx",cycle+1,load_rc,(unsigned long long)lease.base());
-        if(load_rc){blocked=true;return failed("LoadNro (backing preservado)",load_rc);}
+        if(load_rc){blocked=true;return failed(say("LoadNro (backing preservado)","LoadNro (backing preserved)"),load_rc);}
         bool ok=permissions(lease.base());
         if(ok) {
             const auto entry=reinterpret_cast<u64(*)(u64)>(lease.base()+0x1000);
@@ -84,14 +85,14 @@ std::string run_loader_probe() {
         log("cycle %u: UnloadNro begin",cycle+1);
         const u32 unload_rc=lease.close();
         log("cycle %u: UnloadNro rc=%08x",cycle+1,unload_rc);
-        if(unload_rc){blocked=true;return failed("UnloadNro (backing preservado)",unload_rc);}
+        if(unload_rc){blocked=true;return failed(say("UnloadNro (backing preservado)","UnloadNro (backing preserved)"),unload_rc);}
         // Source heap pages may only be read/freed after successful unmapping.
-        if(!ok)return failed("permissoes ou resultado do modulo",0);
+        if(!ok)return failed(say("permissoes ou resultado do modulo","module permissions or result"),0);
         u32 data=0,zero=0;std::memcpy(&data,image+0x3000,4);std::memcpy(&zero,bss,4);
-        if(data!=0x246a||zero!=2)return failed("estado devolvido apos descarregar",0);
+        if(data!=0x246a||zero!=2)return failed(say("estado devolvido apos descarregar","state returned after unloading"),0);
         log("cycle %u: PASS; heap backing released after scope",cycle+1);
     }
     log("PASS 3/3 load, permissions, calls, data/BSS, unload and reload");
-    return "OK: carregador 3/3 ciclos.\nCarregou, executou e descarregou o modulo de teste.\nDados e BSS conferidos. Nenhum jogo foi executado.\nLog: /switch/n-launcher/logs/loader-probe.log";
+    return say("OK: carregador 3/3 ciclos.\nCarregou, executou e descarregou o modulo de teste.\nDados e BSS conferidos. Nenhum jogo foi executado.\nLog: /switch/n-launcher/logs/loader-probe.log","OK: loader 3/3 cycles.\nLoaded, ran and unloaded the test module.\nData and BSS checked. No game was run.\nLog: /switch/n-launcher/logs/loader-probe.log");
 }
 }

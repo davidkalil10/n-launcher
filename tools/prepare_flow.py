@@ -39,7 +39,7 @@ def prepare():
     n='menu/source/library.h'
     for before,after in [('"nx2-flow"','"N Launcher"'),('"/nx2-flow"','"/switch/n-launcher"'),('"/nx2-flow/games"','"/switch/n-launcher/input"'),('"/nx2-flow/covers"','"/switch/n-launcher/covers"'),('"/nx2-flow/cache"','"/switch/n-launcher/cache"'),('"/nx2-flow/menu.cfg"','"/switch/n-launcher/menu.cfg"'),('"/switch/nx2-flow/nx2-flow.nro"','"/switch/n-launcher/n-launcher.nro"'),('"/switch/nx2-flow/nx2-game.nro"','"/switch/n-launcher/.runtime/n-launcher-game.nro"'),('std::uint64_t size{};','std::uint64_t size{};\n    std::size_t parts{};\n    std::string format{"nup"};\n    bool is_switch1{};\n    std::string update_path;\n    std::string update_version;\n    std::vector<std::string> dlc_paths;')]: patch(n,before,after)
     n='menu/source/library.cpp'
-    patch(n,'#include "nup.h"','#include "nup.h"\n#include "nx2link/input.hpp"\n#include "nx2link/sw1_container.hpp"')
+    patch(n,'#include "nup.h"','#include "nup.h"\n#include "nx2link/input.hpp"\n#include "nx2link/language.hpp"\n#include "nx2link/sw1_container.hpp"')
     patch(n,'"/library.txt"','"/library_v2.txt"')
     patch(n,'    ListFolders(games_folder, &files);','    auto folders = ListFolders(games_folder, &files);\n    for (const auto& name: folders) if (nx2link::detect_container_kind(name) != nx2link::ContainerKind::Unknown) files.push_back(name);')
     patch(n,'    for (const std::string& file : files) {\n        if (!EndsWith(file, ".nup")) {\n            continue;\n        }','    nx2link::KeySet prod_keys;\n    bool keys_loaded = false, keys_ok = false;\n    std::string keys_path, keys_error;\n    for (const std::string& file : files) {\n        const auto ckind = nx2link::detect_container_kind(file);\n        if (ckind == nx2link::ContainerKind::Unknown) {\n            continue;\n        }')
@@ -47,7 +47,8 @@ def prepare():
 '''        const auto it = known.find(game.path);
         const bool sw1_needs_rescan = ckind != nx2link::ContainerKind::Nup && it != known.end() &&
                                       (it->second[3].empty() || !Exists(std::string{kCache} + "/" + it->second[3] + ".jpg"));
-        if (it != known.end() && !sw1_needs_rescan && it->second[1] == size_text && it->second[2] == time_text) {''')
+        // (a file that had an error is read again: the cause may be gone, and its text is in the language of that time)
+        if (it != known.end() && !sw1_needs_rescan && it->second[8].empty() && it->second[1] == size_text && it->second[2] == time_text) {''')
     patch(n,'        game.size = static_cast<std::uint64_t>(st.st_size);\n        game.mtime = static_cast<std::int64_t>(st.st_mtime);', '''        try {
             game.format = ckind == nx2link::ContainerKind::Nsp ? "nsp" : (ckind == nx2link::ContainerKind::Nsz ? "nsz" : (ckind == nx2link::ContainerKind::Xci ? "xci" : "nup"));
             game.is_switch1 = ckind != nx2link::ContainerKind::Nup;
@@ -56,7 +57,7 @@ def prepare():
             std::uint64_t fingerprint=1469598103934665603ull;
             for (const auto& part: input.parts()) {
                 struct stat ps{};
-                if (stat(part.path.string().c_str(),&ps)) throw std::runtime_error("Parte inacessível");
+                if (stat(part.path.string().c_str(),&ps)) throw std::runtime_error(nx2link::say("Parte inacessível","Split part is not accessible"));
                 for (auto value: {part.size,static_cast<std::uint64_t>(ps.st_mtime)}) {
                     for (unsigned i=0;i<8;++i) {fingerprint^=(value>>(8*i))&255;fingerprint*=1099511628211ull;}
                 }

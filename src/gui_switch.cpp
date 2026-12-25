@@ -8,7 +8,7 @@
 #include "nx2link/version.hpp"
 #include "launch_trace.hpp"
 #include "nx2link/frame_acquire.hpp"
-extern "C" { struct CpuWindow; CpuWindow* cpuwinGet(NWindow*); Result cpuwinWaitImage(CpuWindow*,u32); }
+extern "C" { struct CpuWindow; CpuWindow* cpuwinGet(NWindow*); Result cpuwinWaitImage(CpuWindow*,u32); Result cpuwinPresentImage(CpuWindow*,u32); u32 cpuwinPixelOffset(u32,u32,u32); }
 #include "nx2link/input.hpp"
 #include "nx2link/program.hpp"
 #include "nx2link/loader_probe.hpp"
@@ -19,6 +19,7 @@ extern "C" { struct CpuWindow; CpuWindow* cpuwinGet(NWindow*); Result cpuwinWait
 #include "lfs/standin_nso.h"
 #include <atomic>
 #include <memory>
+#include <new>
 #include <mutex>
 #include <cstring>
 #include <filesystem>
@@ -283,29 +284,56 @@ void work(void* arg){
     if(job.request.action==nlauncher::Action::Launch)nlauncher::launch_trace("worker.finished",job.success?"success":"failed");
     job.done.store(true);
 }
-bool present(Framebuffer& fb,SwitchFrontend::Ui::Canvas& c){
-    u32 pitch=0;void* pixels=nullptr;
-    const Result rc=nx2link::acquire_cpu_frame(fb,pitch,pixels,[&](u32 slot)->Result {
-        auto* window=cpuwinGet(fb.win);
-        return window?cpuwinWaitImage(window,slot):MAKERESULT(Module_Libnx,LibnxError_NotInitialized);
-    });
-    if(R_FAILED(rc)){
-        static unsigned said=0;
-        if(said++<8)nlauncher::launch_trace("display.acquire.failed",std::to_string(rc));
-        // Keep the pending image untouched. The event/job loop gets control again,
-        // so preparation, cancellation and handoff can progress despite a late frame.
-        return rc==KERNELRESULT(TimedOut);
+// The picture on the screen, at the console's own resolution: 1920x1080 handheld, the TV's setting docked (up to 3840x2160).
+struct Display {
+    Framebuffer fb{};
+    std::unique_ptr<SwitchFrontend::Ui::Canvas> canvas=std::make_unique<SwitchFrontend::Ui::Canvas>();
+    u32 wanted_width{},wanted_height{};
+    // Follows the console when it is docked, undocked or the TV's setting changes; true in `changed` when the canvas is a new,
+    // empty one. Smaller when there is no memory for that size. False when no picture can be shown at all.
+    bool follow(bool& changed){
+        changed=false;u32 w=0,h=0;
+        // (asking also sets the window's size: an older framebuffer must not be presented after it)
+        if(R_FAILED(nwindowGetDimensions(nwindowGetDefault(),&w,&h))||w*9!=h*16||h<720||h>2160){w=1280;h=720;}
+        if(fb.has_init&&w==wanted_width&&h==wanted_height)return true;
+        framebufferClose(&fb);wanted_width=w;wanted_height=h;changed=true;
+        const u32 sizes[][2]={{w,h},{1920,1080},{1280,720}};
+        for(const auto& size:sizes){
+            if(size[1]>h)continue;
+            try{canvas->Resize(int(size[0]),int(size[1]));}catch(const std::bad_alloc&){continue;}
+            const Result rc=framebufferCreate(&fb,nwindowGetDefault(),size[0],size[1],PIXEL_FORMAT_RGBA_8888,2);
+            nlauncher::launch_trace("display.size",std::to_string(size[0])+"x"+std::to_string(size[1])+" rc="+std::to_string(rc));
+            if(R_SUCCEEDED(rc))return true;
+        }
+        return false;
     }
-    auto* out=static_cast<u8*>(pixels);
-    for(int y=0;y<c.Height();++y)std::memcpy(out+y*pitch,c.Data()+y*c.Width(),c.Width()*4);
-    framebufferEnd(&fb);return true;
-}
+    // False when the picture can't be shown any more; `shown` is false when it only has to be tried again.
+    bool present(bool& shown){
+        shown=false;void* image=nullptr;auto* window=cpuwinGet(fb.win);
+        const Result rc=nx2link::acquire_cpu_frame(fb,image,[&](u32 slot)->Result {
+            return window?cpuwinWaitImage(window,slot):MAKERESULT(Module_Libnx,LibnxError_NotInitialized);
+        });
+        if(R_FAILED(rc)){
+            static unsigned said=0;
+            if(said++<8)nlauncher::launch_trace("display.acquire.failed",std::to_string(rc));
+            // Keep the pending image untouched. The event/job loop gets control again,
+            // so preparation, cancellation and handoff can progress despite a late frame.
+            return rc==KERNELRESULT(TimedOut);
+        }
+        const u32 width=u32(canvas->Width());
+        nx2link::copy_frame(image,canvas->Data(),width,u32(canvas->Height()),[&](u32 x,u32 y){return cpuwinPixelOffset(width,x,y);});
+        armDCacheFlush(image,fb.fb_size);
+        shown=R_SUCCEEDED(cpuwinPresentImage(window,u32(fb.win->cur_slot)));return shown;
+    }
+};
+u64 now_ms(){return armTicksToNs(armGetSystemTick())/1000000;}
 }
 int main(int argc,char** argv){
     using namespace nlauncher;
     padConfigureInput(1,HidNpadStyleSet_NpadStandard);PadState pad;padInitializeDefault(&pad);
-    Framebuffer fb{};if(R_FAILED(framebufferCreate(&fb,nwindowGetDefault(),1280,720,PIXEL_FORMAT_RGBA_8888,2)))return 1;framebufferMakeLinear(&fb);
-    Flow::SetCardRoot("sdmc:");auto canvas=std::make_unique<SwitchFrontend::Ui::Canvas>();Menu menu;std::unique_ptr<Job> job;
+    Flow::SetCardRoot("sdmc:");nwindowSetModeDimensions(nwindowGetDefault(),0,0,0,0); // (each mode's own resolution; 1280x720 if refused)
+    Display display;bool redraw=true;if(!display.follow(redraw))return 1;
+    Menu menu;std::unique_ptr<Job> job;
     std::string menu_path=argc>0&&argv&&argv[0]?argv[0]:Flow::OnCard(Flow::kMenuNro);
     bool startup_error=false;nx2link::set_english(Flow::ReadSettings(Flow::kMenuCfg)["language"]=="en"); // (for an error before the menu starts)
     try{
@@ -316,13 +344,26 @@ int main(int argc,char** argv){
     }
     catch(const std::exception& e){startup_error=true;menu.report(nx2link::say("Dados preservados","Data preserved"),std::string(e.what())+nx2link::say(". Feche o aplicativo para organizar as pastas.",". Close the application to organize the folders."));}
     nx2link::UpdateManifest pending_update;
-    bool leave=false;
+    bool leave=false;Repeat up,down,left,right;
+    // The menu is drawn when something in it may have changed, not all the time: a 4K picture is a lot of work for the CPU.
+    u64 drawn_at=0,draw_cost=0;
+    const auto show=[&]{
+        const u64 begin=now_ms();menu.draw(*display.canvas);bool shown=false;
+        if(!display.present(shown))return false;
+        redraw=!shown||menu.loading();drawn_at=now_ms();draw_cost=drawn_at-begin;return true;
+    };
     while(appletMainLoop()){
+        bool resized=false;if(!display.follow(resized))break;
+        redraw|=resized;
         padUpdate(&pad);auto bits=padGetButtonsDown(&pad);Keys k;
         k.a=bits&HidNpadButton_A;k.b=bits&HidNpadButton_B;k.x=bits&HidNpadButton_X;k.y=bits&HidNpadButton_Y;k.plus=bits&HidNpadButton_Plus;k.minus=bits&HidNpadButton_Minus;
-        k.r=bits&HidNpadButton_R;k.l=bits&HidNpadButton_L;k.zr=bits&HidNpadButton_ZR;
-        if(startup_error){if(k.b||k.plus)break;menu.draw(*canvas);if(!present(fb,*canvas))break;continue;}
-        k.up=bits&HidNpadButton_AnyUp;k.down=bits&HidNpadButton_AnyDown;k.left=bits&HidNpadButton_AnyLeft;k.right=bits&HidNpadButton_AnyRight;
+        k.r=bits&HidNpadButton_R;k.l=bits&HidNpadButton_L;k.zl=bits&HidNpadButton_ZL;k.zr=bits&HidNpadButton_ZR;
+        if(startup_error){if(k.b||k.plus)break;if(redraw||now_ms()-drawn_at>=1000){if(!show())break;}else svcSleepThread(8000000);continue;}
+        // Directions repeat while held. Left and right only in the library: elsewhere they change values.
+        const auto held=padGetButtons(&pad);const auto now=now_ms();const bool across=menu.in_library();
+        k.up=up.step(bits&HidNpadButton_AnyUp,held&HidNpadButton_AnyUp,now);k.down=down.step(bits&HidNpadButton_AnyDown,held&HidNpadButton_AnyDown,now);
+        k.left=left.step(bits&HidNpadButton_AnyLeft,across&&(held&HidNpadButton_AnyLeft),now);k.right=right.step(bits&HidNpadButton_AnyRight,across&&(held&HidNpadButton_AnyRight),now);
+        redraw|=bits||k.up||k.down||k.left||k.right;
         bool completed_job=false;
         if(job){
             if(k.b)job->cancel.store(true);
@@ -426,7 +467,7 @@ int main(int argc,char** argv){
                     }
                     char lmsg[512]{};
                     const int lrc=lfs_launch(&lg,lmsg,sizeof lmsg);
-                    if(lrc==0){framebufferClose(&fb);svcExitProcess();}
+                    if(lrc==0){framebufferClose(&display.fb);svcExitProcess();}
                     job->success=false;
                     job->result=lmsg[0]?std::string(lmsg):std::string(menu.tr("Não foi possível iniciar via LayeredFS.","Could not launch via LayeredFS."));
                 }
@@ -435,7 +476,7 @@ int main(int argc,char** argv){
                 else if(job->success&&job->request.action==Action::InstallUpdate)menu.offer_restart();
                 else if(job->automatic)menu.finish_auto_check(!job->success,job->cancel.load());
                 else menu.finish_job(job->success?menu.tr("Operação concluída","Operation complete"):menu.tr("Operação interrompida","Operation interrupted"),job->result+menu.tr("\nRegistro: /switch/n-launcher/logs/","\nLog: /switch/n-launcher/logs/"));
-                job.reset();completed_job=true;
+                job.reset();completed_job=redraw=true;
             }else{std::lock_guard<std::mutex> guard(job->lock);menu.report(job->request.action==Action::CheckUpdate||job->request.action==Action::InstallUpdate?menu.tr("Atualizações","Updates"):menu.tr("Preparando e verificando","Preparing and verifying"),job->message,true,job->fraction.load());}
         }
         if(leave)break;
@@ -480,10 +521,14 @@ int main(int argc,char** argv){
             if(R_FAILED(rc)){job.reset();if(automatic_request)menu.finish_auto_check(true);else menu.report(menu.tr("Não foi possível iniciar","Could not start"),menu.tr("A operação não começou. Seus arquivos não foram alterados.","The operation did not start. Your files were not modified."));}
             else menu.report(automatic_request?menu.tr("Verificando atualizações ao abrir","Checking for updates on startup"):menu.tr("Iniciando verificação","Starting verification"),menu.tr("Aguarde…","Please wait…"),true);
         }
-        menu.draw(*canvas);if(!present(fb,*canvas))break;
+        // While a job runs its progress is shown, but drawing takes at most a fifth of the time: the rest is the job's.
+        // And once a second whatever happens, should the system have dropped the picture.
+        const u64 since=now_ms()-drawn_at;
+        if(redraw||since>=1000||(job&&since>=std::max<u64>(16,draw_cost*4))){if(!show())break;}
+        else svcSleepThread(8000000);
     }
     // Do not release shared buffers while a native worker still owns them.
     if(job){job->cancel.store(true);threadWaitForExit(&job->thread);threadClose(&job->thread);}
     if(leave)launch_trace("frontend.exit.for.next_app");
-    framebufferClose(&fb);return 0;
+    framebufferClose(&display.fb);return 0;
 }

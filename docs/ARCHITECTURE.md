@@ -8,7 +8,7 @@ O núcleo de leitura, preparação e cache é MIT. A interface utiliza component
 
 ## Interface
 
-O mesmo `Menu` desenha uma superfície RGBA 1280×720 no console e nas prévias do PC. O framebuffer e a leitura do controle ficam no driver do Switch. Preparação e escrita do cache ocorrem em thread própria para que o progresso continue visível. Estado de trabalho é sincronizado; sair não libera buffers de uma operação ainda em execução.
+O mesmo `Menu` desenha uma superfície RGBA no console e nas prévias do PC. As posições são sempre em unidades de 1280×720; `Surface` as converte para a resolução real: 1920×1080 no modo portátil e a da saída de TV no dock, até 3840×2160, com 1080p ou 720p como alternativa se a criação da imagem falhar. O quadro só é redesenhado quando algo muda. O framebuffer e a leitura do controle ficam no driver do Switch. Preparação e escrita do cache ocorrem em thread própria para que o progresso continue visível. Estado de trabalho é sincronizado; sair não libera buffers de uma operação ainda em execução.
 
 A biblioteca reutiliza o leitor de metadados do nx2-flow sobre nosso Input. Pastas `.nup` são entradas de jogo. A invalidação dos metadados considera tamanho e modificação de todas as partes; a verificação antes da execução não depende desse cache visual.
 

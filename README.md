@@ -3,7 +3,7 @@
 [![Build](https://github.com/davidkalil10/n-launcher/actions/workflows/build.yml/badge.svg)](https://github.com/davidkalil10/n-launcher/actions/workflows/build.yml)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20%40davidkalil10-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/davidkalil10)
 
-Nintendo Switch 2 homebrew for preparing and launching **Switch 2 NUP** backups and **(experimental) Switch 1 `.nsp` / `.xci` / `.nsz`** backups directly on the console, without building a separate NRO for each game on a PC. The same browser accepts **single-file NUP/NSP/XCI/NSZ** and **split folders containing `00`, `01`, …**.
+Nintendo Switch 2 homebrew for preparing and launching **Switch 2 NUP** backups and **Switch 1 `.nsp` / `.xci` / `.nsz` / `.nup`** backups directly on the console, without building a separate NRO for each game on a PC. The same browser accepts **single-file NUP/NSP/XCI/NSZ** and **split folders containing `00`, `01`, …**.
 
 <img src="docs/images/icon.jpg" alt="N Launcher application icon" width="128">
 
@@ -11,7 +11,7 @@ Nintendo Switch 2 homebrew for preparing and launching **Switch 2 NUP** backups 
 
 - **In-app updates:** automatic startup checks and in-console installation through `0.0.46` have been validated. Game data, memory profiles and saves are preserved.
 - **Switch 2 NUP features:** supports raw, Zstd, **LZ4B** (streaming 64 KiB block-compressed codec 2), and **ZBIC** NSOs (up to `1024 MiB` per module), multi-base NUPs, `aoc:u` DLC isolation, unified **Multi-Mod Manager** (`mods/<ModName>/romfs/` + `exefs/*.ips`/`*.ips32`), per-game memory/GPU overrides (`<folder>/told`), and automatic built-in fixes (e.g. *Kirby and the Forgotten Land SW2*, *Hyrule Warriors: Age of Imprisonment*, and *ELDEN RING Tarnished Edition*).
-- **Experimental Switch 1 NSP/XCI/NSZ/NUP support:** Switch 1 `.nsp`, `.xci`, `.nsz` (using your `prod.keys`) and `01...` `.nup` dumps (no `prod.keys` needed) — single-file or split `00`/`01`/`02`… — can be extracted on-console (including NCA compression-layer RomFS decompression and SD-backed DLC packages) and launched via **official kaiHEN `20261201.1+` LayeredFS** (with direct SD saves via embedded `standin.nso`, automatic donor startup-logo dismissal, pre-launch `lfs-save.bak` backup, and FAT32 split `romfs.bin` support).
+- **Switch 1 NSP/XCI/NSZ/NUP support:** Switch 1 `.nsp`, `.xci`, `.nsz` (using your `prod.keys`) and `01...` `.nup` dumps (no `prod.keys` needed) — single-file or split `00`/`01`/`02`… — can be extracted on-console (including NCA compression-layer RomFS decompression and SD-backed DLC packages) and launched via **official kaiHEN `20261201.1+` LayeredFS** (with direct SD saves & device saves via embedded `standin.nso`, automatic donor startup-logo dismissal, pre-launch `lfs-save.bak` backup, and FAT32 split `romfs.bin` support).
 - **Experimental status:** N Launcher remains experimental. Compatibility and validation results apply to the individual titles, host titles and features tested.
 
 ## Confirmed compatibility
@@ -21,7 +21,7 @@ Nintendo Switch 2 homebrew for preparing and launching **Switch 2 NUP** backups 
 
 See the full, detailed table of working and tested titles (including host/donor requirements) in **[docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)**.
 
-## Switch 1 NSP / XCI / NSZ / NUP support (Experimental — LayeredFS)
+## Switch 1 NSP / XCI / NSZ / NUP support (LayeredFS)
 
 N Launcher displays Switch 1 `.nsp`, `.xci`, `.nsz` and `01...` `.nup` backups (single-file or split `00`/`01`/`02`…) alongside Switch 2 NUPs with blue **`SW1 · NSP`** / **`SW1 · XCI`** / **`SW1 · NSZ`** / **`SW1 · NUP`** badges, covers and titles.
 
@@ -29,7 +29,7 @@ N Launcher displays Switch 1 `.nsp`, `.xci`, `.nsz` and `01...` `.nup` backups (
 - **Choosing a donor host:** press **Y → Donor (LayeredFS)** on any Switch 1 title to select a specific donor host (or leave on **Automatic**). Exploit entrypoints (`SmileBASIC 4`, `Seedsow Lullaby`, `Civilization VII`), `Pokémon HOME` and `Pokémon Legends: Z-A` are automatically protected from being used as donors.
 - **How saves work:** with **Stand-in + SD saves: On** (default on `kaiHEN 20261201.1+`), the game reads and writes directly to `sdmc:/switch/n-launcher/<title_id>/lfs-save/` without touching the donor's save, and N Launcher creates an automatic `lfs-save.bak` backup before each launch. In donor-swap mode, N Launcher backs up the donor title's save to `sdmc:/nx2/.donor-saves/<donor_id>/` and swaps in the game's own save.
 
-- **DLC (experimental, stand-in required):** DLC `.nsp` files in your games folder are paired with their game automatically (badge **`+DLC`**), or can be picked in **Y → Options → Select update or DLC**. On launch, each DLC's data is extracted to `sdmc:/switch/n-launcher/<title_id>/aoc/<index>/` (parts under 4 GB, on FAT32 and exFAT) and served to the game from the SD card; nothing is installed on the console. Of several files of one DLC, the newest version is used. **Y → Options → DLC: On / Off** (On by default) lets you play without DLC: the game is told it has none. Compressed DLC (`.nsz`) and DLC data patches are not supported yet. Validated on console with *FINAL FANTASY X/X-2 HD Remaster* (X-2 Pack).
+- **DLC (stand-in required):** DLC `.nsp` files in your games folder are paired with their game automatically (badge **`+DLC`**), or can be picked in **Y → Options → Select update or DLC**. On launch, each DLC's data is extracted to `sdmc:/switch/n-launcher/<title_id>/aoc/<index>/` (parts under 4 GB, on FAT32 and exFAT) and served to the game from the SD card; nothing is installed on the console. Of several files of one DLC, the newest version is used. **Y → Options → DLC: On / Off** (On by default) lets you play without DLC: the game is told it has none. Compressed DLC (`.nsz`) and DLC data patches are not supported yet. Validated on console with *FINAL FANTASY X/X-2 HD Remaster* (X-2 Pack).
 
 > [!IMPORTANT]
 > **ALWAYS reopen N Launcher after closing a Switch 1 (LayeredFS) game!**

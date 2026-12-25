@@ -349,14 +349,17 @@ static u32 sendReal(u8* m, u64 size, u32 h, int user_buffer) {
 // domain (objects are numbers in one session) or not (objects are sessions) is
 // told from each request, and both are served.
 //
-// Other save data (device, BCAT, another program's) and everything
+// Other save data (BCAT, another program's) and everything
 // else go to fsp-srv as before. (N Launcher addition: the game's temporary
 // storage, space 3 and kind 4, is served too, from "lfs-temporary" beside the
 // saves' folder, emptied at each start as the system's is; and its cache
 // storage, kind 5, each index from "lfs-cache/<index>" there, kept; and the
 // applet's CreateCacheStorage is answered "done" (cacheCreateTry). A title
 // whose control data asks for neither has neither, and a game that needs them
-// ends; the title's own cache storage is then left alone.)
+// ends; the title's own cache storage is then left alone. And its device save,
+// space 1 and kind 3, the console's and not a user's, from "device" in the
+// saves' folder: the title's control data asks for none, fsp-srv answered
+// "permission denied" (2002-6400) and the game ended at its start.)
 // The tool no longer swaps the
 // saves when it sets a folder, so the module must not let the game reach the
 // title's own: when a folder is set and the SDK's calls couldn't be patched,
@@ -383,9 +386,10 @@ static struct {
 } save_slots[SAVE_SLOTS];
 static struct {
     u64 lo, hi;
-    u8 type;             // the save's kind: 1 a user's account save, 4 the temporary storage, 5 a cache storage (lo: its index)
+    u8 type;             // the save's kind: 1 a user's account save, 3 the device save, 4 the temporary storage, 5 a cache storage
+                         // (lo: its index)
     u8 ready;            // its folder is on the card
-    char prefix[0x230];  // "<dir>/<user id>", the temporary storage's folder or "<save_cache>/<index>"
+    char prefix[0x230];  // "<dir>/<user id>", "<dir>/device", the temporary storage's folder or "<save_cache>/<index>"
 } save_users[SAVE_USERS];
 static u32 save_user_count;
 static Handle save_sd;  // the SD card's file system
@@ -416,8 +420,8 @@ __attribute__((noinline)) static Result saveOnPath(u32 cmd, const char* path) {
 }
 static Result saveMkdir(const char* path) { return saveOnPath(2, path); }
 
-/// The folder of a save (type 1: the user lo/hi's account save; 4: the temporary storage; 5: the cache storage of index
-/// lo): its place in save_users, or -1. Made on the card; a folder that can't be made isn't served (and is tried again
+/// The folder of a save (type 1: the user lo/hi's account save; 3: the device save; 4: the temporary storage; 5: the cache
+/// storage of index lo): its place in save_users, or -1. Made on the card; a folder that can't be made isn't served (and is tried again
 /// when asked).
 static int saveUser(u8 type, u64 lo, u64 hi) {
     if (type == 9 || (type == 4 && !save_temp[0]) || (type == 5 && !save_cache[0])) return -1;  // (9: answered "not there")
@@ -438,8 +442,12 @@ static int saveUser(u8 type, u64 lo, u64 hi) {
         } else {
             for (; standinSaves.dir[n] && n < sizeof standinSaves.dir - 1; n++) p[n] = standinSaves.dir[n];
             p[n++] = '/';
-            for (int half = 0; half < 2; half++)
-                for (int shift = 60; shift >= 0; shift -= 4) p[n++] = "0123456789abcdef"[((half ? lo : hi) >> shift) & 15];
+            if (type == 3) {  // (no user's: not a user id's 32 digits, so never one's folder)
+                for (const char* s = "device"; *s; s++) p[n++] = *s;
+            } else {
+                for (int half = 0; half < 2; half++)
+                    for (int shift = 60; shift >= 0; shift -= 4) p[n++] = "0123456789abcdef"[((half ? lo : hi) >> shift) & 15];
+            }
         }
         p[n] = 0;
         save_users[at].lo = lo, save_users[at].hi = hi, save_users[at].type = type, save_users[at].ready = 0;
@@ -529,7 +537,8 @@ static void saveAnswerDomain(u8* m, u32 result, const u8* raw, u32 raw_size, u32
 
 /// Whether what follows a request's header opens a save the module serves: the space, then the save's attribute: the
 /// program at 0 (the game itself: none, or its own id), the user at 8, the system save's id at 0x18, its kind at 0x20,
-/// its rank at 0x21 and index at 0x22. 1: a user's account save (space 1, kind 1, a user, index 0); 4: the temporary
+/// its rank at 0x21 and index at 0x22. 1: a user's account save (space 1, kind 1, a user, index 0); 3: the device save
+/// (space 1, kind 3, no user, index 0); 4: the temporary
 /// storage (space 3, kind 4, no user, index 0); 5: a cache storage (space 1 or 2, the console's memory or the card, kind 5,
 /// no user; *lo its index); 9: another program's save in the user's space (space 1), answered "not there" as when the
 /// user has none: the game's own description may let it read that program's saves (TotK reads BotW's), the title's
@@ -544,6 +553,7 @@ static int saveAsked(const u8* raw, u64* lo, u64* hi) {
     if (attr[0x21] || rd64(attr + 0x18)) return 0;
     if (program && standinSaves.title && ((program ^ standinSaves.title) & ~0xFFFull)) return raw[0] == 1 ? 9 : 0;
     if (raw[0] == 1 && attr[0x20] == 1 && (*lo | *hi) && !index) return 1;
+    if (raw[0] == 1 && attr[0x20] == 3 && !(*lo | *hi) && !index) return 3;
     if (raw[0] == 3 && attr[0x20] == 4 && !(*lo | *hi) && !index) return 4;
     if ((raw[0] == 1 || raw[0] == 2) && attr[0x20] == 5 && !(*lo | *hi)) {
         *lo = index, *hi = 0;

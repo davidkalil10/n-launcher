@@ -5,7 +5,7 @@ Validation results apply to the specific titles, host/donor titles, and versions
 ## Switch 2 (NUP — Generic Loader)
 
 > [!NOTE]
-> Community-validated with **Mario Kart World** as host title: *Pokopia*, *The Legend of Zelda: Ocarina of Time*, *Donkey Kong Bananza*, *Fast Fusion*, *Super Mario Bros. Wonder*, *Kirby Air Riders*, *Star Fox*, *Mario Tennis Fever*, *Kirby and the Forgotten Land SW2*, *Yoshi and the Mysterious Book*, *Stellar Blade*, *ELDEN RING Tarnished Edition*, and *Cyberpunk 2077: Ultimate Edition* (LZ4B).
+> Community-validated with **Mario Kart World** as host title: *Pokopia*, *The Legend of Zelda: Ocarina of Time*, *Donkey Kong Bananza*, *Fast Fusion*, *Super Mario Bros. Wonder*, *Kirby Air Riders*, *Star Fox*, *Mario Tennis Fever*, *Kirby and the Forgotten Land SW2*, *Yoshi and the Mysterious Book*, *Stellar Blade*, *ELDEN RING Tarnished Edition*, *Hollow Knight: Silksong*, and *Cyberpunk 2077: Ultimate Edition* (LZ4B).
 
 | Title | Format | Status | Version | Notes |
 |---|---|---|---|---|
@@ -39,6 +39,7 @@ Validation results apply to the specific titles, host/donor titles, and versions
 | **Super Mario Odyssey (Nintendo Switch 2 Edition)** | NUP | Working | 0.0.45 | Validated on console over *Split Fiction*. |
 | **Resident Evil Requiem** | Split NUP | Working | 0.0.45 | Validated on console (`0400a58024718000`, 8-part split NUP) over *Pokémon Legends: Arceus*. |
 | **Lies of P** | NUP | Working | 0.0.45 | Validated on console over *Split Fiction*. |
+| **Hollow Knight: Silksong** | NUP | Working | 0.0.46 | Validated on console over *Split Fiction* (and community-validated over *Mario Kart World* by `@chinchila`) after hiding `HOMEBREW`-marked code regions in `QueryMemory` so Unity / newer SDKs no longer trigger a `2168-0002` data abort during `nn::diag::GetAllModuleInfo` (PR #39). |
 | **Xenoblade Chronicles: Definitive Edition (Nintendo Switch 2 Edition)** | Split NUP | Not working yet | 0.0.35 | Hybrid Switch 2 Edition (`0400ff500e34a001`, v2.0.0) using Switch 1 `nvdrv` graphics, `96 MB` System Resource, and a `20.4 GB` `add-on content 1` package: `nvdrv` is refused on Switch 2 hosts, hangs after `nv::InitializeGraphics` on Switch 1 hosts in direct loader, and closes on launch via LayeredFS over standard Switch 1 donors (`16 MB` SysRes). |
 | **Cyberpunk 2077: Ultimate Edition** | Split NUP (LZ4B) | Working | 0.0.39 | Community-reported working via Direct Loader over *Mario Kart World* and *Hogwarts Legacy (SW2 Edition)* (`0400ddb020648000`, Automatic memory; thanks to `@yavahe`) when repacked as **LZ4B** (or uncompressed `.nup`) to keep extra RAM free; standard Zstd `.nup` runs out of memory during NVN init, and requires a host with ≥128 MB Remote Memory / ≥64 MB System Resource. |
 
@@ -75,3 +76,4 @@ Requires **kaiHEN `20261201.1` or newer** (recommended for `romfs.replace`, `mai
 | **Mario Kart 8 Deluxe** | SW1 · Split NSP (LayeredFS) | Not working yet | 0.0.35 | Extracts cleanly with update `v4.0.1` (64-bit, `aspace=3`, `SysRes 0 MB`, `97 MB` save), but crashes right after user selection over *Pokémon Sword* and *Pokémon Legends: Arceus* (both with `Stand-in + SD saves` On and Off). |
 | **Winx Club - Moonlight Quest** | SW1 · NSP (LayeredFS) | Working | 0.0.44 | Validated on console with **kaiHEN `20261201.1`** (`Stand-in + SD saves: On`) after adding NCA compression-layer decompression for RomFS (firmware `23.x` `prod.keys`, PR #34 by `@chinchila`). Note: re-extract if previously extracted on `0.0.43` or earlier. |
 | **FINAL FANTASY X/X-2 HD Remaster (+ X-2 Pack DLC)** | SW1 · NSP + DLC (LayeredFS) | Working | 0.0.44 | Community-validated on console (FW `23.0.1`, official **kaiHEN `20261201.1`**, FAT32) over *The Legend of Zelda: Breath of the Wild* with the `9.9 GB` X-2 Pack DLC served directly from SD and donor startup logo dismissal (PR #34 by `@chinchila`). |
+| **Animal Crossing: New Horizons** | SW1 · NSP (LayeredFS) | Working | 0.0.46 | Validated on console with **kaiHEN `20261201.1`** (`Stand-in + SD saves: On`) using **Pokémon Legends: Arceus** as donor host (and community-validated with `v3.0.3` + 3 DLCs over *Civilization VII* by `@chinchila`) after adding SD-backed **device save** (`lfs-save/device`) support to `standin.nso` (PR #45). |

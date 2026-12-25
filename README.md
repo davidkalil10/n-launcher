@@ -9,15 +9,16 @@ Nintendo Switch 2 homebrew for preparing and launching **Switch 2 NUP** backups 
 
 ## Current status
 
-- **In-app updates:** automatic startup checks and in-console installation through `0.0.50` have been validated. Game data, memory profiles and saves are preserved.
+- **In-app updates:** automatic startup checks and in-console installation through `0.0.51` have been validated. Game data, memory profiles and saves are preserved.
 - **Switch 2 NUP features:** supports raw, Zstd, **LZ4B** (streaming 64 KiB block-compressed codec 2), and **ZBIC** NSOs (up to `1024 MiB` per module), multi-base NUPs, `aoc:u` DLC isolation, unified **Multi-Mod Manager** (`mods/<ModName>/romfs/` + `exefs/*.ips`/`*.ips32`), per-game memory/GPU overrides (`<folder>/told`), and automatic built-in fixes (e.g. *Kirby and the Forgotten Land SW2*, *Hyrule Warriors: Age of Imprisonment*, and *ELDEN RING Tarnished Edition*).
-- **Switch 1 NSP/XCI/NSZ/NUP support:** Switch 1 `.nsp`, `.xci`, `.nsz` (using your `prod.keys`) and `01...` `.nup` dumps (no `prod.keys` needed) — single-file or split `00`/`01`/`02`… — can be extracted on-console (including NCA compression-layer RomFS decompression and SD-backed DLC packages) and launched via **official kaiHEN `20261201.1+` LayeredFS** (with direct SD saves & device saves via embedded `standin.nso`, automatic donor startup-logo dismissal, pre-launch `lfs-save.bak` backup, and FAT32 split `romfs.bin` support).
+- **Switch 1 NSP/XCI/NSZ/NUP support:** Switch 1 `.nsp`, `.xci`, `.nsz` (using your `prod.keys`) and `01...` `.nup` dumps (no `prod.keys` needed) — single-file or split `00`/`01`/`02`… — can be extracted on-console (including NCA compression-layer RomFS decompression and SD-backed DLC packages) and launched via **official kaiHEN `20261201.1+` LayeredFS** (default; direct SD saves & device saves via embedded `standin.nso`, automatic donor startup-logo dismissal, pre-launch `lfs-save.bak` backup, and FAT32 split `romfs.bin` support). For **64-bit `.nsp`/`.xci`** titles, an **opt-in Direct 64-bit Boot (no extraction, no LayeredFS donor)** mode is also available per game under **`Y → Game options → Boot mode`**, powered by a dedicated `n-launcher-sw1.nro` loader (`nx2-flow v0.9.2`) and a built-in Switch 1 `compat` extractor (`L → Settings → SW1 compat modules`).
 - **Compatibility note:** Compatibility and validation results apply to the individual titles, host titles and features tested.
 
 ## Confirmed compatibility
 
 - **Switch 2 (NUP — Direct Loader):** **34 titles** confirmed working on console (including *Pokopia*, *Orbitals*, *The Adventures of Elliot*, *Zelda: Ocarina of Time*, *Donkey Kong Bananza*, *Fast Fusion*, *Super Mario Bros. Wonder*, *Red Dead Redemption SW2*, *Kirby Air Riders*, *Splatoon Raiders*, *Star Fox*, *Mario Tennis Fever*, *The Witcher 3 Remastered*, *Switch Sports Resort 2*, *Drag x Drive*, *PRAGMATA*, *Resident Evil 4*, *Resident Evil 7*, *Resident Evil Village*, *Resident Evil Requiem*, *Kirby and the Forgotten Land SW2*, *Hyrule Warriors: Age of Imprisonment*, *Hogwarts Legacy SW2 Edition*, *Stellar Blade*, *Cyberpunk 2077: Ultimate Edition* in LZ4B, *Yoshi and the Mysterious Book*, *Mario Kart World* over *FF7 Rebirth* / *OOT*, *ELDEN RING Tarnished Edition* over *Cyberpunk 2077* / *MKW* / *Hogwarts Legacy*, *Fire Emblem: Fortune's Weave* over *FF7 Remake*, *Super Mario Odyssey SW2 Edition* over *Split Fiction*, *Lies of P* over *Split Fiction*, *Hollow Knight: Silksong* over *Split Fiction* / *MKW*, *Xenoblade Chronicles: Definitive Edition SW2* over *Mario Kart World*, and *Devil May Cry 5* over *Split Fiction*).
 - **Switch 1 (NSP / XCI / NSZ / SW1 NUP — LayeredFS):** **21 titles** confirmed working on console (*The Legend of Zelda: Link's Awakening* + update, *Kynseed*, *Super Mario Party*, *Super Mario Party Jamboree*, *Scott Pilgrim EX*, *Pokémon Scarlet*, *Pokémon Brilliant Diamond*, *Pokémon Legends: Z-A*, *The Legend of Zelda: Breath of the Wild*, *The Legend of Zelda: Tears of the Kingdom*, *The Legend of Zelda: Echoes of Wisdom*, *Super Mario Odyssey*, *Another Eden Begins*, *Metroid Prime 4: Beyond SW2 Edition*, *TMNT: Shredder's Revenge*, *Metroid Dread*, *MARVEL Cosmic Invasion*, *Mina the Hollower*, *Winx Club - Moonlight Quest*, *FINAL FANTASY X/X-2 HD Remaster* + X-2 Pack DLC, and *Animal Crossing: New Horizons*).
+- **Switch 1 (NSP / XCI — Opt-in Direct 64-bit Boot, no extraction):** **6 titles** confirmed working on console (*Animal Crossing: New Horizons*, *Donkey Kong*, *The Legend of Zelda: Tears of the Kingdom*, *Winx Club - Moonlight Quest*, *It Takes Two*, and *Pokémon Legends: Z-A*).
 
 See the full, detailed table of working and tested titles (including host/donor requirements) in **[docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)**.
 
@@ -30,6 +31,7 @@ N Launcher displays Switch 1 `.nsp`, `.xci`, `.nsz` and `01...` `.nup` backups (
 - **How saves work:** with **Stand-in + SD saves: On** (default on `kaiHEN 20261201.1+`), the game reads and writes directly to `sdmc:/switch/n-launcher/<title_id>/lfs-save/` without touching the donor's save, and N Launcher creates an automatic `lfs-save.bak` backup before each launch. In donor-swap mode, N Launcher backs up the donor title's save to `sdmc:/nx2/.donor-saves/<donor_id>/` and swaps in the game's own save.
 
 - **DLC (stand-in required):** DLC `.nsp` files in your games folder are paired with their game automatically (badge **`+DLC`**), or can be picked in **Y → Options → Select update or DLC**. On launch, each DLC's data is extracted to `sdmc:/switch/n-launcher/<title_id>/aoc/<index>/` (parts under 4 GB, on FAT32 and exFAT) and served to the game from the SD card; nothing is installed on the console. Of several files of one DLC, the newest version is used. **Y → Options → DLC: On / Off** (On by default) lets you play without DLC: the game is told it has none. Compressed DLC (`.nsz`) and DLC data patches are not supported yet. Validated on console with *FINAL FANTASY X/X-2 HD Remaster* (X-2 Pack).
+- **Opt-in Direct 64-bit Boot (no extraction):** for 64-bit Switch 1 `.nsp` / `.xci` titles (or already-extracted folders), press **Y → Game options → Boot mode** to switch from **LayeredFS (extraction) [default]** to **Direct 64-bit boot (no extract)**. This uses a dedicated, isolated loader (`n-launcher-sw1.nro`, based on `nx2-flow v0.9.2`) with overlay off by default and requires a one-time extraction of Switch 1 `compat` modules (**L → App settings → SW1 compat modules** while hbmenu is opened over any Switch 1 title; existing `/nx2-flow/compat/` files are also reused automatically). Compressed `.nsz` files and 32-bit titles continue to use **LayeredFS (default)**.
 
 > [!IMPORTANT]
 > **ALWAYS reopen N Launcher after closing a Switch 1 (LayeredFS) game!**
@@ -53,9 +55,9 @@ The application interface supports **Português** and **English**, switchable an
 | **D-pad** | Navigate the library. Hold to keep moving. |
 | **ZL — View** | Switch the library between **Cards** (default, 9 per screen), **Covers** (24 per screen) and **List** (9 per screen, more room for long titles; left/right turn pages). Also in App settings; saved as `library_view` in `menu.cfg`. |
 | **A — Play** | Verify and prepare the required data, then start the generic loader. |
-| **Y — Options** | Open per-game memory/GPU settings (Switch 2 NUP), toggle **Direct loader ↔ LayeredFS**, manage **Mods** (`romfs/` + `exefs/*.ips`/`*.ips32`), set or restore **Custom game covers** (`.jpg`/`.png`), choose the LayeredFS donor host & `Stand-in` mode (Switch 1), prepare without launching, inspect a file or view logs. |
+| **Y — Options** | Open per-game memory/GPU settings (Switch 2 NUP), toggle **Direct loader ↔ LayeredFS** (Switch 2 NUP) or **LayeredFS ↔ Direct 64-bit boot** (Switch 1 `.nsp`/`.xci`), manage **Mods** (`romfs/` + `exefs/*.ips`/`*.ips32`), set or restore **Custom game covers** (`.jpg`/`.png`), choose the LayeredFS donor host & `Stand-in` mode (Switch 1), prepare without launching, inspect a file or view logs. |
 | **X — Refresh** | Refresh the library. |
-| **L — App settings** | Toggle startup update checks, switch language (Português / English), or opt into the **Test (Beta)** update channel. |
+| **L — App settings** | Toggle startup update checks, switch language (Português / English), opt into the **Test (Beta)** update channel, or extract **Switch 1 `compat` modules** for Direct 64-bit boot. |
 | **R — Updates** | Check for and install public N Launcher releases. |
 | **+ — Exit** | Exit to hbmenu. |
 
@@ -83,11 +85,12 @@ NUPs and their split parts are read-only inputs. Compressed RomFS files larger t
   menu.cfg           library folder setting
   cache/             metadata and original icons
   covers/            optional custom per-game covers (<title_id>.jpg/.png)
+  compat/            extracted Switch 1 compat0..2.nso.zst modules (for Direct 64-bit boot)
   content/           verified, decompressed data
   <ID>/game.cfg      per-title settings
   <ID>/save/         runtime saves
   logs/              launch logs and separate updater logs
-  .runtime/          embedded loader installation
+  .runtime/          embedded loaders (n-launcher-game.nro & n-launcher-sw1.nro)
 ```
 
 Runtime saves are separate from native console saves and saves used by other projects. Additional save slots remain under the title's directory. Published cache entries are reused after checking their completion marker and chunk sizes; their full contents are not rehashed automatically on every launch. See [cache format and recovery](docs/CACHE.md).
@@ -137,7 +140,7 @@ If you find **N Launcher** useful, consider buying me a coffee to support contin
 
 Maintained by **David Kalil Braga ([@davidkalil10](https://github.com/davidkalil10))**.
 
-- [Olmectron/nx2-flow](https://github.com/Olmectron/nx2-flow): special thanks to **Olmectron** for the original project — generic loader 0.1.7 (from release 0.2.6), ZBIC transcoder (MIT), menu components (GPL-2.0-or-later), and the LayeredFS donor/save-swap architecture (`v0.3.0` / `nx2-layered`, GPL-2.0-or-later / MIT) that made Switch 1 LayeredFS support possible. Revision and hashes are pinned in `config/flow.json`; adaptations are generated separately.
+- [Olmectron/nx2-flow](https://github.com/Olmectron/nx2-flow): special thanks to **Olmectron** for the original project — generic loader 0.1.7 (from release 0.2.6), dedicated Switch 1 direct-boot loader `0.3.2` and `compat` extractor (from release `v0.9.2`, pinned in `config/sw1-loader.json`), ZBIC transcoder (MIT), menu components (GPL-2.0-or-later), and the LayeredFS donor/save-swap architecture (`v0.3.0` / `nx2-layered`, GPL-2.0-or-later / MIT) that made Switch 1 LayeredFS support possible. Revisions and hashes are pinned in `config/flow.json` and `config/sw1-loader.json`; adaptations are generated separately.
 - [ptichalouf / nx2-flow PR #44](https://github.com/Olmectron/nx2-flow/pull/44): bounded lock backoff that lets lower-priority threads finish file reads/decompression; MIT helper pinned in `config/runtime-lock-fix.json`.
 - [nx2-relink](https://github.com/Olmectron/nx2-relink) and [nx-relink](https://github.com/Olmectron/nx-relink): MIT runtime and relinker; reference version 0.1.12, including the audio fix, is pinned in `config/upstream.json`.
 - [Toronja](https://github.com/Olmectron/toronja), Azahar Emulator Project and PalindromicBreadLoaf: origins of the graphics components; GPL notices are preserved.

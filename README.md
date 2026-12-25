@@ -9,7 +9,7 @@ Nintendo Switch 2 homebrew for preparing and launching **Switch 2 NUP** backups 
 
 ## Current status
 
-- **In-app updates:** automatic startup checks and in-console installation through `0.0.48` have been validated. Game data, memory profiles and saves are preserved.
+- **In-app updates:** automatic startup checks and in-console installation through `0.0.49` have been validated. Game data, memory profiles and saves are preserved.
 - **Switch 2 NUP features:** supports raw, Zstd, **LZ4B** (streaming 64 KiB block-compressed codec 2), and **ZBIC** NSOs (up to `1024 MiB` per module), multi-base NUPs, `aoc:u` DLC isolation, unified **Multi-Mod Manager** (`mods/<ModName>/romfs/` + `exefs/*.ips`/`*.ips32`), per-game memory/GPU overrides (`<folder>/told`), and automatic built-in fixes (e.g. *Kirby and the Forgotten Land SW2*, *Hyrule Warriors: Age of Imprisonment*, and *ELDEN RING Tarnished Edition*).
 - **Switch 1 NSP/XCI/NSZ/NUP support:** Switch 1 `.nsp`, `.xci`, `.nsz` (using your `prod.keys`) and `01...` `.nup` dumps (no `prod.keys` needed) — single-file or split `00`/`01`/`02`… — can be extracted on-console (including NCA compression-layer RomFS decompression and SD-backed DLC packages) and launched via **official kaiHEN `20261201.1+` LayeredFS** (with direct SD saves & device saves via embedded `standin.nso`, automatic donor startup-logo dismissal, pre-launch `lfs-save.bak` backup, and FAT32 split `romfs.bin` support).
 - **Compatibility note:** Compatibility and validation results apply to the individual titles, host titles and features tested.
@@ -53,7 +53,7 @@ The application interface supports **Português** and **English**, switchable an
 | **D-pad** | Navigate the library. Hold to keep moving. |
 | **ZL — View** | Switch the library between **Cards** (default, 9 per screen), **Covers** (24 per screen) and **List** (9 per screen, more room for long titles; left/right turn pages). Also in App settings; saved as `library_view` in `menu.cfg`. |
 | **A — Play** | Verify and prepare the required data, then start the generic loader. |
-| **Y — Options** | Open per-game memory/GPU settings (Switch 2 NUP), toggle **Direct loader ↔ LayeredFS**, manage **Mods** (`romfs/` + `exefs/*.ips`/`*.ips32`), choose the LayeredFS donor host & `Stand-in` mode (Switch 1), prepare without launching, inspect a file or view logs. |
+| **Y — Options** | Open per-game memory/GPU settings (Switch 2 NUP), toggle **Direct loader ↔ LayeredFS**, manage **Mods** (`romfs/` + `exefs/*.ips`/`*.ips32`), set or restore **Custom game covers** (`.jpg`/`.png`), choose the LayeredFS donor host & `Stand-in` mode (Switch 1), prepare without launching, inspect a file or view logs. |
 | **X — Refresh** | Refresh the library. |
 | **L — App settings** | Toggle startup update checks, switch language (Português / English), or opt into the **Test (Beta)** update channel. |
 | **R — Updates** | Check for and install public N Launcher releases. |
@@ -81,7 +81,8 @@ NUPs and their split parts are read-only inputs. Compressed RomFS files larger t
 /switch/n-launcher/
   n-launcher.nro      application
   menu.cfg           library folder setting
-  cache/             metadata and icons
+  cache/             metadata and original icons
+  covers/            optional custom per-game covers (<title_id>.jpg/.png)
   content/           verified, decompressed data
   <ID>/game.cfg      per-title settings
   <ID>/save/         runtime saves

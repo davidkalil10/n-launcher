@@ -36,6 +36,8 @@ def prepare():
 '''+s[b:]
     s=s.replace('    return true;\n}\n\n} // namespace Nup','    return true;\n    } catch (const std::exception& e) { error=e.what(); return false; }\n}\n\n} // namespace Nup')
     (out/n).write_text(s,encoding='utf-8',newline='\n')
+    # Support up to 256 TOC packages (up to 128 add-on content packages, nx2-flow #169).
+    patch(n,'    if (count == 0 || count > 64 || toc_size < 0x30 + count * 0x40ull) {','    if (count == 0 || count > 256 || toc_size < 0x30 + count * 0x40ull) {')
     # Prefer Switch 2 / higher program index (04...001) over Switch 1 / Program 0 (01... / 04...000) in multi-program NUPs.
     patch(n,
 '''    for (const Package& pk : packages) {

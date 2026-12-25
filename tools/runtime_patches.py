@@ -828,6 +828,126 @@ static const char *name_of(u32 n) {''')
     }
     case 0x02:    // SetMemoryPermission(address, size, permission)
 ''')
+    # Phase 1 surgical game-loader improvements ported from Olmectron/nx2-flow (f1eff83a, 79e7b52c, 71567239):
+    # 1. Place the loader's 63 MiB mimalloc heap in the unused 64 MiB gap at the start of the homebrew heap (when verified empty
+    #    or carrying our own nx2-low-mark0001 marker), returning +62 MiB of physical RAM to Switch 2 games.
+    patch('main.c',
+'''#ifdef NX2_LOADER
+u64 nl_game_lang;
+static u64 loader_room;  // (the game loader's room for a game's modules and unpacked files, below)
+#endif''',
+'''#ifdef NX2_LOADER
+u64 nl_game_lang;
+static u64 loader_room;  // (the game loader's room for a game's modules and unpacked files, below)
+static u64 low_at, low_size, *low_marked;
+static void low_room(u64 base, u64 before) {
+    MemoryInfo mi;
+    u32 pi;
+    if (R_FAILED(svcQueryMemory(&mi, &pi, base)) || mi.addr != base || (mi.type & 0xFF) != MemType_Heap || mi.perm != Perm_Rw || mi.attr ||
+        mi.size < (64ull << 20) || base + mi.size > before)
+        return;
+    const u64 at = base + (1ull << 20), size = (63ull << 20);
+    static const u64 mark[2] = {0x2d776f6c2d32786eull, 0x3130306b72616d2dull};  // ("nx2-low-mark0001")
+    u64 *const said = (u64 *)(at - sizeof mark);
+    if (said[0] == mark[0] && said[1] == mark[1]) memset((void *)at, 0, size);
+    else
+        for (const u64 *w = (const u64 *)at; w < (const u64 *)(at + size); w += 8)
+            if (w[0] | w[1] | w[4]) return;
+    low_marked = said;
+    low_at = at, low_size = size;
+}
+#endif''')
+    patch('main.c',
+'''            for (end = base;;) {  // where the heap ends now
+                MemoryInfo mi;
+                u32 pi;
+                if (R_FAILED(svcQueryMemory(&mi, &pi, end)) || (mi.type & 0xFF) != MemType_Heap) break;
+                end = mi.addr + mi.size;
+            }
+            const u64 new_size = ((u64)addr + host - base + 0x1FFFFF) & ~0x1FFFFFull, new_end = base + new_size;
+            if ((u64)addr >= base && end > new_end + host && (u64)addr + size <= end) {
+                void *at = NULL;
+                heap_was = end - base;
+                heap_given_rc = svcSetHeapSize(&at, new_size);
+                if (R_SUCCEEDED(heap_given_rc)) {
+                    heap_given = end - new_end, heap_at = base, heap_host = new_size;
+                    size = new_end - (u64)addr;
+                }
+            }''',
+'''            for (end = base;;) {  // where the heap ends now
+                MemoryInfo mi;
+                u32 pi;
+                if (R_FAILED(svcQueryMemory(&mi, &pi, end)) || (mi.type & 0xFF) != MemType_Heap) break;
+                end = mi.addr + mi.size;
+            }
+#ifdef NX2_LOADER
+            low_room(base, (u64)addr);
+            if (low_size) host -= 62ull << 20;  // (2 MB are left over: what the rounding of the two ends takes)
+#endif
+            const u64 new_size = ((u64)addr + host - base + 0x1FFFFF) & ~0x1FFFFFull, new_end = base + new_size;
+            if ((u64)addr >= base && end > new_end + host && (u64)addr + size <= end) {
+                void *at = NULL;
+                heap_was = end - base;
+                heap_given_rc = svcSetHeapSize(&at, new_size);
+                if (R_SUCCEEDED(heap_given_rc)) {
+                    heap_given = end - new_end, heap_at = base, heap_host = new_size;
+                    size = new_end - (u64)addr;
+                }
+            }
+#ifdef NX2_LOADER
+            if (!heap_given) low_at = low_size = 0;
+#endif''')
+    patch('main.c',
+'''#ifdef NX2_LOADER
+    // (The game loader's room is not the allocator's to give: a game's modules and its unpacked files are large pieces, which
+    // the library's allocator serves badly. The top of the host's part, as much as the room is, is game.c's own to give out.)
+    if (loader_room && size >= loader_room + (64ull << 20)) {''',
+'''#ifdef NX2_LOADER
+    // (The game loader's room is not the allocator's to give: a game's modules and its unpacked files are large pieces, which
+    // the library's allocator serves badly. The top of the host's part, as much as the room is, is game.c's own to give out.)
+    if (low_size && size >= loader_room) {
+        nx2_big_at = (u8 *)(((u64)addr + 0xFFF) & ~0xFFFull);
+        nx2_big_size = ((u64)addr + size - (u64)nx2_big_at) & ~0xFFFull;
+        fake_heap_start = (char *)low_at, fake_heap_end = (char *)low_at + low_size;
+        low_marked[0] = 0x2d776f6c2d32786eull, low_marked[1] = 0x3130306b72616d2dull;
+        return;
+    }
+    if (loader_room && size >= loader_room + (64ull << 20)) {''')
+    patch('main.c',
+'''        nx2_log("[nx2] of the loader's heap of %u MB, %u MB given back to the kernel for the game's SDK to take as it asks (%x); the host keeps %u MB\\n",
+                heap_was >> 20, heap_given >> 20, (u64)heap_given_rc, heap_host >> 20);''',
+'''        nx2_log("[nx2] of the loader's heap of %u MB, %u MB given back to the kernel for the game's SDK to take as it asks (%x); the host keeps %u MB\\n",
+                heap_was >> 20, heap_given >> 20, (u64)heap_given_rc, heap_host >> 20);
+#ifdef NX2_LOADER
+        nx2_log("[nx2] the loader's own allocator: %s\\n", low_size ? "in the 64 MB the homebrew loader leaves unused" : "in the heap (the homebrew loader's first 64 MB aren't free)");
+#endif''')
+    # 2. Reduce 0-sysres slack from 64 MB to 32 MB (+32 MiB more heap for 0-sysres titles that need ~8.9 GB).
+    patch('game.c',
+'''            nx2_game_mb = 8992, nx2_game_room_mb = 64;
+            nx2_log("[game] main.npdm asks for 0 MB system resource: giving the game all free heap (slack 64 MB)\\n");''',
+'''            nx2_game_mb = 8992, nx2_game_room_mb = 32;
+            nx2_log("[game] main.npdm asks for 0 MB system resource: giving the game all free heap (slack 32 MB)\\n");''')
+    # 3. Support up to 128 add-on content packages and 2048 big-allocator pieces (nx2-flow #169).
+    patch('game.c','#define PIECES 512','#define PIECES 2048')
+    patch('game.c','#define NX2_AOC_MAX 64','#define NX2_AOC_MAX 128')
+    patch('rom.c','#define ROM_IMAGES 65','#define ROM_IMAGES 129')
+    # 4. Route runtime-loaded .nro symbol lookups (nn::ro) through nx2_override first (nx2-flow #135, #155).
+    patch('loader.c',
+'''static u64 lookup(const char *name) {
+    void *v = nx2_symbol(name);''',
+'''static u64 lookup(const char *name) {
+    void *v = nx2_override(name);
+    if (!v) v = nx2_symbol(name);''')
+    # 5. Give merged module images a minimal MOD0 header so nn::diag module walks do not abort (nx2-flow #166).
+    patch('merge.c',
+'''    memcpy(merged.image + 0x40, "nx2-recomp:merged", 17);
+    nx2_log("[load] %u modules to be mapped as one image by the loader service: %u KB at %p\\n", (u64)merged.count, merged.size >> 10, (u64)merged.image);''',
+'''    memcpy(merged.image + 0x40, "nx2-recomp:merged", 17);
+    u32 *mod = (u32 *)(merged.image + 0x100);
+    mod[0] = 0x30444F4D;  // "MOD0"
+    mod[1] = 0x40, mod[2] = mod[3] = 0x60, mod[4] = mod[5] = 0x60, mod[6] = 0x60;
+    w[1] = 0x100;
+    nx2_log("[load] %u modules to be mapped as one image by the loader service: %u KB at %p\\n", (u64)merged.count, merged.size >> 10, (u64)merged.image);''')
     # Both fallback and normal return paths point to our app, without changing activation.
     for p in (out/'loader/runtime').glob('*.c'):
         s=p.read_text(encoding='utf-8');s=s.replace('sdmc:/switch/nx2-flow/nx2-flow.nro','sdmc:/switch/n-launcher/n-launcher.nro').replace('sdmc:/nx2-flow/next.txt','sdmc:/switch/n-launcher/next.txt')

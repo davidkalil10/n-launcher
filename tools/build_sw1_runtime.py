@@ -50,17 +50,23 @@ def main():
 
     objects = []
 
-    # 1. Zstd decoder (common + decompress)
-    for sub in ('common', 'decompress'):
-        for source in sorted((zstd / sub).glob('*.c')):
-            obj = build / f'zstd_{sub}_{source.name}.o'
-            run([
-                cc, '-c', *base_flags,
-                '-DZSTD_DISABLE_ASM', '-DZSTD_LEGACY_SUPPORT=0', '-DDEBUGLEVEL=0', '-DZSTD_NO_TRACE',
-                f'-I{zstd.as_posix()}', f'-I{(zstd / "common").as_posix()}',
-                source, '-o', obj,
-            ])
-            objects.append(obj)
+    # 1. Zstd decoder (common + decompress, excluding pool.c/threading.c)
+    zstd_files = [
+        'common/entropy_common.c', 'common/error_private.c', 'common/fse_decompress.c',
+        'common/zstd_common.c', 'common/xxhash.c', 'common/debug.c',
+        'decompress/huf_decompress.c', 'decompress/zstd_ddict.c',
+        'decompress/zstd_decompress.c', 'decompress/zstd_decompress_block.c',
+    ]
+    for zrel in zstd_files:
+        source = zstd / zrel
+        obj = build / ('zstd_' + zrel.replace('/', '_') + '.o')
+        run([
+            cc, '-c', *base_flags,
+            '-DZSTD_DISABLE_ASM', '-DXXH_NAMESPACE=ZSTD_', '-DZSTD_LEGACY_SUPPORT=0', '-DDEBUGLEVEL=0', '-DZSTD_NO_TRACE',
+            f'-I{zstd.as_posix()}', f'-I{(zstd / "common").as_posix()}',
+            source, '-o', obj,
+        ])
+        objects.append(obj)
 
     # 2. Switch 2 USB/FatFs support required by remote.c
     for source in sorted(list(usb.glob('*.c')) + list((usb / 'fatfs').glob('*.c'))):

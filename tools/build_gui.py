@@ -52,7 +52,7 @@ def main():
         lfs_obj=out/'lfs_run.o'
         run([cc,'-c','-O2','-fPIE','-mcpu=cortex-a78c+crypto','-mtp=soft','-ffunction-sections','-fdata-sections','-D__SWITCH__','-D__SWITCH2__',f'-isystem',f'{sdk}/libounce/include','-Isrc/lfs','src/lfs/lfs_run.c','-o',lfs_obj])
         compat_obj=out/'compat_core.o'
-        run([cc,'-c','-O2','-fPIE','-mcpu=cortex-a78c+crypto','-mtp=soft','-ffunction-sections','-fdata-sections','-D__SWITCH__','-D__SWITCH2__','-DZSTD_DISABLE_ASM','-DXXH_NAMESPACE=ZSTD_','-Wno-format-truncation',f'-isystem',f'{sdk}/libounce/include',f'-I{zstd_dir.as_posix()}',f'-I{(sw1_out/"menu/source").as_posix()}',sw1_out/'menu/source/compat_core.c','-o',compat_obj])
+        run([cc,'-c','-std=gnu11','-O2','-fPIE','-mcpu=cortex-a78c+crypto','-mtp=soft','-ffunction-sections','-fdata-sections','-D__SWITCH__','-D__SWITCH2__','-DZSTD_DISABLE_ASM','-DXXH_NAMESPACE=ZSTD_','-Wno-format-truncation',f'-isystem',f'{sdk}/libounce/include',f'-I{zstd_dir.as_posix()}',f'-I{(sw1_out/"menu/source").as_posix()}',sw1_out/'menu/source/compat_core.c','-o',compat_obj])
         zstd_objs=[]
         zstd_files=[
             'common/entropy_common.c','common/error_private.c','common/fse_decompress.c','common/zstd_common.c','common/xxhash.c','common/debug.c',

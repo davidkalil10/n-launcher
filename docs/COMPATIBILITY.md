@@ -78,3 +78,16 @@ Requires **kaiHEN `20261201.1` or newer** (recommended for `romfs.replace`, `mai
 | **Winx Club - Moonlight Quest** | SW1 · NSP (LayeredFS) | Working | 0.0.44 | Validated on console with **kaiHEN `20261201.1`** (`Stand-in + SD saves: On`) after adding NCA compression-layer decompression for RomFS (firmware `23.x` `prod.keys`, PR #34 by `@chinchila`). Note: re-extract if previously extracted on `0.0.43` or earlier. |
 | **FINAL FANTASY X/X-2 HD Remaster (+ X-2 Pack DLC)** | SW1 · NSP + DLC (LayeredFS) | Working | 0.0.44 | Community-validated on console (FW `23.0.1`, official **kaiHEN `20261201.1`**, FAT32) over *The Legend of Zelda: Breath of the Wild* with the `9.9 GB` X-2 Pack DLC served directly from SD and donor startup logo dismissal (PR #34 by `@chinchila`). |
 | **Animal Crossing: New Horizons** | SW1 · NSP (LayeredFS) | Working | 0.0.46 | Validated on console with **kaiHEN `20261201.1`** (`Stand-in + SD saves: On`) using **Pokémon Legends: Arceus** as donor host (and community-validated with `v3.0.3` + 3 DLCs over *Civilization VII* by `@chinchila`) after adding SD-backed **device save** (`lfs-save/device`) support to `standin.nso` (PR #45). |
+
+## Switch 1 (NSP / XCI — Opt-in Direct 64-bit Boot, no extraction)
+
+Optional per-game boot mode (**`Y → Game options → Boot mode: Direct 64-bit boot (no extract)`**). Runs 64-bit `.nsp` / `.xci` Switch 1 titles directly via the dedicated `n-launcher-sw1.nro` loader (based on `nx2-flow v0.9.2`) without extracting files or needing a LayeredFS donor. Requires a one-time extraction of the Switch 1 `compat` modules (`L → Settings → SW1 compat modules` while hbmenu is opened over any Switch 1 title) and `prod.keys`. **LayeredFS (extraction)** remains the default for all Switch 1 titles (including `.nsz`, 32-bit titles, and titles that prefer LayeredFS such as *Link's Awakening*).
+
+| Title | Format | Status | Version | Notes |
+|---|---|---|---|---|
+| **Animal Crossing: New Horizons** | SW1 · Direct 64-bit | Working | 0.0.51 | Validated on console (opened via hbmenu over *Pokémon Legends: Arceus*). |
+| **Donkey Kong** | SW1 · Direct 64-bit | Working | 0.0.51 | Validated on console (opened via hbmenu over *Pokémon Legends: Arceus*). |
+| **The Legend of Zelda: Tears of the Kingdom** | SW1 · Direct 64-bit | Working | 0.0.51 | Validated on console (opened via hbmenu over *Pokémon Legends: Arceus*). |
+| **Winx Club - Moonlight Quest** | SW1 · Direct 64-bit | Working | 0.0.51 | Validated on console (opened via hbmenu over *Pokémon Legends: Arceus*). |
+| **It Takes Two** | SW1 · Direct 64-bit | Working | 0.0.51 | Validated on console (opened via hbmenu over *Pokémon Legends: Arceus*). |
+| **Pokémon Legends: Z-A (Switch 1)** | SW1 · Direct 64-bit | Working | 0.0.51 | Validated on console (opened via hbmenu over *Pokémon Legends: Arceus*). |

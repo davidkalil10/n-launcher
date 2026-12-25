@@ -17,6 +17,13 @@ extern "C" { struct CpuWindow; CpuWindow* cpuwinGet(NWindow*); Result cpuwinWait
 #include "nx2link/sw1_container.hpp"
 #include "lfs/lfs_run.h"
 #include "lfs/standin_nso.h"
+extern "C" {
+#include "compat_core.h"
+void sha_begin(Sha* s){sha256ContextCreate(reinterpret_cast<Sha256Context*>(s->opaque));}
+void sha_add(Sha* s,const void* p,size_t n){sha256ContextUpdate(reinterpret_cast<Sha256Context*>(s->opaque),p,n);}
+void sha_end(Sha* s,u8 out[32]){sha256ContextGetHash(reinterpret_cast<Sha256Context*>(s->opaque),out);}
+}
+static_assert(sizeof(Sha256Context)<=sizeof(Sha::opaque));
 #include <atomic>
 #include <memory>
 #include <new>
@@ -30,6 +37,7 @@ extern "C" { struct CpuWindow; CpuWindow* cpuwinGet(NWindow*); Result cpuwinWait
 #include <cstdlib>
 #include <map>
 extern "C" const unsigned char nl_runtime_begin[],nl_runtime_end[];
+extern "C" const unsigned char nl_sw1_runtime_begin[],nl_sw1_runtime_end[];
 namespace {
 void remove_tree_horizon(const std::filesystem::path& p){
     namespace fs=std::filesystem;
@@ -82,22 +90,34 @@ bool copy_tree_horizon(const std::filesystem::path& src,const std::filesystem::p
     }
     return true;
 }
-void install_runtime(){
-    nlauncher::launch_trace("runtime.install.begin");
+void install_embedded_runtime(const char* name,const unsigned char* begin,const unsigned char* end){
+    nlauncher::launch_trace("runtime.install.begin",name);
     namespace fs=std::filesystem;
     fs::create_directories("sdmc:/switch/n-launcher/.runtime");
-    nlauncher::launch_trace("runtime.directory.ready");
-    const fs::path final="sdmc:/switch/n-launcher/.runtime/n-launcher-game.nro",temp="sdmc:/switch/n-launcher/.runtime/n-launcher-game.nro.tmp",old="sdmc:/switch/n-launcher/.runtime/n-launcher-game.nro.previous";
-    auto size=static_cast<size_t>(reinterpret_cast<uintptr_t>(nl_runtime_end)-reinterpret_cast<uintptr_t>(nl_runtime_begin));
+    nlauncher::launch_trace("runtime.directory.ready",name);
+    const fs::path final=fs::path("sdmc:/switch/n-launcher/.runtime")/name;
+    const fs::path temp=final.string()+".tmp",old=final.string()+".previous";
+    auto size=static_cast<size_t>(reinterpret_cast<uintptr_t>(end)-reinterpret_cast<uintptr_t>(begin));
     nlauncher::launch_trace("runtime.embedded.ready",std::to_string(size));
-    {std::error_code ec;if(fs::file_size(final,ec)==size&&!ec){std::ifstream in(final,std::ios::binary);std::vector<uint8_t> existing(size);in.read(reinterpret_cast<char*>(existing.data()),std::streamsize(size));if(in&&nx2link::digest256(existing.data(),existing.size())==nx2link::digest256(nl_runtime_begin,size))return;}}
-    {std::ofstream out(temp,std::ios::binary|std::ios::trunc);out.write(reinterpret_cast<const char*>(nl_runtime_begin),std::streamsize(size));out.close();if(!out)throw std::runtime_error(nx2link::say("Não foi possível gravar o carregador no SD","Could not write the loader to the SD card"));}
-    nlauncher::launch_trace("runtime.file.written");
+    {std::error_code ec;if(fs::file_size(final,ec)==size&&!ec){std::ifstream in(final,std::ios::binary);std::vector<uint8_t> existing(size);in.read(reinterpret_cast<char*>(existing.data()),std::streamsize(size));if(in&&nx2link::digest256(existing.data(),existing.size())==nx2link::digest256(begin,size))return;}}
+    {std::ofstream out(temp,std::ios::binary|std::ios::trunc);out.write(reinterpret_cast<const char*>(begin),std::streamsize(size));out.close();if(!out)throw std::runtime_error(nx2link::say("Não foi possível gravar o carregador no SD","Could not write the loader to the SD card"));}
+    nlauncher::launch_trace("runtime.file.written",name);
     bool previous=fs::exists(final);
     if(previous){fs::remove(old);fs::rename(final,old);}
     try{fs::rename(temp,final);}catch(...){if(previous)fs::rename(old,final);throw;}
     if(previous)fs::remove(old);
-    nlauncher::launch_trace("runtime.install.ready");
+    nlauncher::launch_trace("runtime.install.ready",name);
+}
+void install_runtime(){install_embedded_runtime("n-launcher-game.nro",nl_runtime_begin,nl_runtime_end);}
+void install_sw1_runtime(){install_embedded_runtime("n-launcher-sw1.nro",nl_sw1_runtime_begin,nl_sw1_runtime_end);}
+bool compat_files_present(){
+    auto has_all=[](const std::string& dir){
+        std::error_code ec;
+        return std::filesystem::exists(dir+"/compat0.nso.zst",ec)&&
+               std::filesystem::exists(dir+"/compat1.nso.zst",ec)&&
+               std::filesystem::exists(dir+"/compat2.nso.zst",ec);
+    };
+    return has_all("sdmc:/switch/n-launcher/compat")||has_all("sdmc:/nx2-flow/compat");
 }
 struct Job {
     Thread thread{};std::mutex lock;std::atomic<bool> done{},cancel{};
@@ -107,6 +127,67 @@ struct Job {
     void status(std::string s){std::lock_guard<std::mutex> guard(lock);message=std::move(s);}
     const char* tr(const char* pt,const char* en)const{return english?en:pt;}
 };
+void extract_compat_modules(Job& job){
+    job.status(job.tr("Procurando módulos compat na memória…","Scanning memory for compat modules…"));
+    static Piece pieces[256];
+    u32 count=0;u64 at=0;
+    for(int rounds=0;rounds<100000;++rounds){
+        MemoryInfo mi{};u32 pi=0;
+        if(R_FAILED(svcQueryMemory(&mi,&pi,at)))break;
+        const u32 type=mi.type&0xFFu;
+        if((type==MemType_CodeStatic||type==MemType_CodeMutable)&&count<256){
+            pieces[count++]=Piece{reinterpret_cast<const u8*>(mi.addr),mi.addr,mi.size,mi.perm&7u,type};
+        }
+        const u64 next=mi.addr+mi.size;
+        if(next<=at)break;
+        at=next;
+    }
+    Module mods[COMPAT_MODULES]{};
+    char why[300]{};
+    const int found=compat_find(pieces,count,mods,why,sizeof why);
+    if(found!=COMPAT_MODULES){
+        throw std::runtime_error(job.tr(
+            "Módulos compat de Switch 1 não encontrados na memória deste título.\n\nPara extrair automaticamente (uma única vez):\n1. Abra o hbmenu segurando R sobre qualquer jogo de Switch 1 instalado.\n2. Abra o N Launcher e vá em L → Ajustes → Módulos compat SW1 (ou tente iniciar o jogo em Boot direto).\n\nDepois disso o Boot direto funcionará sobre qualquer título (inclusive Switch 2). Ou mude o jogo de volta para LayeredFS em Y → Opções.",
+            "Switch 1 compat modules were not found in this host title's memory.\n\nTo extract them automatically (one-time setup):\n1. Open hbmenu holding R over any installed Switch 1 game.\n2. Open N Launcher and go to L → Settings → SW1 compat modules (or launch the game in Direct Boot).\n\nAfterwards Direct Boot works over any host title (including Switch 2). Or switch this game back to LayeredFS in Y → Options."));
+    }
+    for(const Module& m:mods){
+        if(m.relocated){
+            throw std::runtime_error(job.tr(
+                "Este jogo já usou os módulos compat. Feche o jogo (HOME → X) e abra-o novamente segurando R para entrar direto no hbmenu.",
+                "This host game already relocated the compat modules. Close it (HOME → X) and launch it again holding R to enter hbmenu directly."));
+        }
+    }
+    std::filesystem::create_directories("sdmc:/switch/n-launcher/compat");
+    struct ProgCtx { Job* job; int idx; };
+    auto on_prog=[](void* arg,int permille){
+        auto* ctx=static_cast<ProgCtx*>(arg);
+        const float frac=ctx->idx<2?(0.02f*float(ctx->idx+1)):(0.04f+0.96f*float(permille)/1000.0f);
+        ctx->job->fraction.store(frac);
+    };
+    for(int k=0;k<COMPAT_MODULES;++k){
+        if(job.cancel.load())throw std::runtime_error(job.tr("Extração de compat cancelada.","Compat extraction canceled."));
+        char label[96];
+        std::snprintf(label,sizeof label,"%s (%d/3: %s)…",job.tr("Extraindo módulos compat SW1","Extracting SW1 compat modules"),k+1,compat_names[k]);
+        job.status(label);
+        char path[128];
+        std::snprintf(path,sizeof path,"sdmc:/switch/n-launcher/compat/compat%d.nso.zst",k);
+        ProgCtx pctx{&job,k};
+        if(compat_write(&mods[k],path,9,on_prog,&pctx,why,sizeof why)!=0){
+            throw std::runtime_error(why[0]?std::string(why):std::string(job.tr("Falha ao gravar módulo compat no SD.","Failed to write compat module to SD.")));
+        }
+    }
+    u64 program=0;
+    svcGetInfo(&program,InfoType_ProgramId,CUR_PROCESS_HANDLE,0);
+    if(std::FILE* f=std::fopen("sdmc:/switch/n-launcher/compat/info.txt","w")){
+        std::fprintf(f,"extracted by N Launcher %s over %016llx\n",NX2LINK_VERSION,static_cast<unsigned long long>(program));
+        for(int k=0;k<COMPAT_MODULES;++k){
+            std::fprintf(f,"compat%d %s, build id ",k,compat_names[k]);
+            for(const u8 b:mods[k].build_id)std::fprintf(f,"%02x",b);
+            std::fputc('\n',f);
+        }
+        std::fclose(f);
+    }
+}
 // The game's DLC packages extracted into <its folder>/aoc: each one's data as a folder of parts, served to the game from the
 // card by the service stand-in; nothing is installed on the console. Of several packages of one DLC, the newest (its content
 // meta's version; when equal, the one already extracted). One that can't be used (another game's, compressed, unreadable) is
@@ -172,6 +253,23 @@ void work(void* arg){
             const auto channel=job.beta?nx2link::UpdateChannel::Beta:nx2link::UpdateChannel::Stable;
             nx2link::install_update(job.manifest,NX2LINK_VERSION,job.executable,fetch,[&](const std::string& step,double fraction){if(job.cancel.load())throw std::runtime_error(job.tr("Atualização cancelada; aplicativo atual preservado","Update canceled; current application preserved"));job.status(step);job.fraction.store(float(fraction));},channel);job.result=job.tr("Atualização verificada e instalada. Reabra o aplicativo.","Update verified and installed. Reopen the application.");
         }else if(job.request.action==nlauncher::Action::Probe){job.status(job.tr("Testando o carregador da sessão ativa…","Testing the active session loader…"));job.result=nx2link::run_loader_probe();}
+        else if(job.request.action==nlauncher::Action::ExtractCompat){
+            extract_compat_modules(job);
+            job.result=job.tr("Módulos compat extraídos com sucesso em /switch/n-launcher/compat/!\n\nAgora você pode usar o Boot direto 64-bit em jogos Switch 1 sobre qualquer título (inclusive Switch 2).",
+                              "Compat modules extracted successfully to /switch/n-launcher/compat/!\n\nYou can now use Direct 64-bit boot for Switch 1 games over any host title (including Switch 2).");
+        }else if(job.request.action==nlauncher::Action::LaunchSw1Direct){
+            if(lfs_in_place()){char rmsg[384]{};lfs_put_back(rmsg,sizeof rmsg);}
+            if(!compat_files_present()){
+                extract_compat_modules(job);
+            }
+            if(!job.request.path.empty()){
+                nx2link::KeySet keys;std::string kpath,kerr;
+                if(!nx2link::load_default_prod_keys("sdmc:",keys,kpath,kerr))throw std::runtime_error(kerr);
+            }
+            job.status(job.tr("Preparando carregador direto SW1…","Preparing SW1 direct loader…"));
+            install_sw1_runtime();
+            job.result=job.tr("Carregador direto SW1 pronto.","SW1 direct loader ready.");
+        }
         else if(job.request.action==nlauncher::Action::LaunchSw1||
                 (job.request.action==nlauncher::Action::Prepare&&(job.request.path.empty()||
                  nx2link::detect_container_kind(job.request.path)!=nx2link::ContainerKind::Nup||
@@ -381,6 +479,19 @@ int main(int argc,char** argv){
                     if(R_SUCCEEDED(next_rc))leave=true;
                     else{job->success=false;job->result=menu.tr("O hbmenu não aceitou iniciar o carregador. Consulte os registros.","hbmenu refused to start the loader. Check the logs.");}
                 }
+                if(job->success&&job->request.action==Action::LaunchSw1Direct){
+                    const std::string loader="sdmc:/switch/n-launcher/.runtime/n-launcher-sw1.nro";
+                    const std::string target=!job->request.path.empty()
+                        ?Flow::OnCard(job->request.path)
+                        :("sdmc:/switch/n-launcher/"+job->request.id+"/game");
+                    auto q=[](const std::string& s){return "\""+s+"\"";};
+                    const std::string args=q(loader)+" "+q(target)+" "+q("menu="+menu_path)+" "+q(std::string("by=N-Launcher-")+NX2LINK_VERSION);
+                    launch_trace("handoff.sw1direct.begin",loader);
+                    const auto next_rc=envSetNextLoad(loader.c_str(),args.c_str());
+                    launch_trace("handoff.sw1direct.result",std::to_string(next_rc));
+                    if(R_SUCCEEDED(next_rc))leave=true;
+                    else{job->success=false;job->result=menu.tr("O hbmenu não aceitou iniciar o carregador direto SW1. Consulte os registros.","hbmenu refused to start the SW1 direct loader. Check the logs.");}
+                }
                 if(job->success&&job->request.action==Action::LaunchSw1){
                     lfs_ensure_standin_nso();
                     lfs_set_allow_exploit_manual(menu.allow_exploit_manual()?1:0);
@@ -512,7 +623,7 @@ int main(int argc,char** argv){
             std::ifstream in("sdmc:/switch/n-launcher/logs/menu-operation.log",std::ios::binary);std::string tail;
             if(in){in.seekg(0,std::ios::end);std::streamoff bytes=in.tellg();in.seekg(bytes>8192?bytes-8192:0);tail.assign(std::istreambuf_iterator<char>(in),{});}
             menu.report(menu.tr("Última operação","Last operation"),tail.empty()?menu.tr("Nenhum registro disponível ainda.","No logs available yet."):tail);
-        }else if(req.action==Action::Launch&&(!envHasNextLoad()||smGetServiceOverride(smEncodeName("ldr:ro"))==INVALID_HANDLE)){
+        }else if((req.action==Action::Launch||req.action==Action::LaunchSw1Direct)&&(!envHasNextLoad()||smGetServiceOverride(smEncodeName("ldr:ro"))==INVALID_HANDLE)){
             menu.report(menu.tr("Sessão necessária","Session required"),menu.tr("Abra pelo hbmenu com kaiHEN ativo. Esta homebrew utiliza a sessão existente; ela não instala ou reativa o kaiHEN.","Launch through hbmenu with kaiHEN active. This homebrew uses the existing session; it does not install or reactivate kaiHEN."));
         }else if(req.action==Action::Launch&&!begin_launch_trace(Flow::OnCard(req.path))){
             menu.report(menu.tr("Não foi possível iniciar","Could not start"),menu.tr("Não foi possível preservar o registro de abertura no SD. Confira o espaço livre e os arquivos de logs.","Could not write the launch trace to the SD card. Check free space and log files."));

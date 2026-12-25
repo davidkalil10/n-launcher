@@ -5,6 +5,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from prepare_flow import prepare
+from prepare_sw1_loader import prepare as prepare_sw1
 from prepare_zbic import prepare as prepare_zbic
 from bake_ui_font import bake
 from build_standin import build as build_standin
@@ -33,13 +34,16 @@ def main():
         print(images)
     else:
         if not a.sdk:p.error('--sdk required for Switch 2')
+        sw1_out=prepare_sw1()
         sdk=Path(a.sdk).as_posix();env['DEVKITPRO']=sdk
         elf=out/'n-launcher.elf';mapfile=out/'n-launcher.map'
-        flags+=['-fPIE','-ffunction-sections','-fdata-sections','-mcpu=cortex-a78c+crypto','-mtp=soft','-ftls-model=local-exec','-D__SWITCH__','-D__SWITCH2__',f'-specs={sdk}/libounce/switch.specs','-isystem',f'{sdk}/libounce/include','-Ithird_party/zstd','-Ibuild/generated']
-        # The single user-facing NRO carries its own generic loader; no game-specific build. And the service stand-in
+        zstd_dir=sw1_out/'menu/third_party/zstd'
+        flags+=['-fPIE','-ffunction-sections','-fdata-sections','-mcpu=cortex-a78c+crypto','-mtp=soft','-ftls-model=local-exec','-D__SWITCH__','-D__SWITCH2__',f'-specs={sdk}/libounce/switch.specs','-isystem',f'{sdk}/libounce/include',f'-I{zstd_dir.as_posix()}',f'-I{(sw1_out/"menu/source").as_posix()}','-Ibuild/generated']
+        # The single user-facing NRO carries its own generic loader, dedicated SW1 direct loader, and the service stand-in
         # module, built from its vendored source, which it writes to the card for the LayeredFS backend.
         build_standin(sdk,a.support)
         blob=out/'runtime_blob.S';blob.write_text('.section .rodata.nl_runtime,"a"\n.balign 16\n.global nl_runtime_begin\n.global nl_runtime_end\nnl_runtime_begin:\n.incbin "dist/n-launcher-game.nro"\nnl_runtime_end:\n'
+                                                  '.balign 16\n.global nl_sw1_runtime_begin\n.global nl_sw1_runtime_end\nnl_sw1_runtime_begin:\n.incbin "dist/n-launcher-sw1.nro"\nnl_sw1_runtime_end:\n'
                                                   '.balign 16\n.global nl_standin_begin\n.global nl_standin_end\nnl_standin_begin:\n.incbin "build/standin/subsdk"\nnl_standin_end:\n',encoding='ascii')
         obj=out/'runtime_blob.o';cc=Path(a.compiler).with_name('aarch64-none-elf-gcc'+EXE)
         run([cc,'-c',blob,'-o',obj])
@@ -47,7 +51,21 @@ def main():
         run([cc,'-c','-O2','-fPIE','-mcpu=cortex-a78c+crypto','-mtp=soft','-ffunction-sections','-fdata-sections','-DNX2_LOADER',generated,'-o',zbic_obj])
         lfs_obj=out/'lfs_run.o'
         run([cc,'-c','-O2','-fPIE','-mcpu=cortex-a78c+crypto','-mtp=soft','-ffunction-sections','-fdata-sections','-D__SWITCH__','-D__SWITCH2__',f'-isystem',f'{sdk}/libounce/include','-Isrc/lfs','src/lfs/lfs_run.c','-o',lfs_obj])
-        run([a.compiler,*flags,*common,'src/program.cpp','src/cache.cpp','src/loader_probe.cpp','src/gui_switch.cpp','src/launch_trace.cpp','src/update.cpp','src/http.cpp','src/https_switch.cpp','src/layout.cpp','build/switch2/zstd.o',zbic_obj,lfs_obj,obj,f'-L{sdk}/libounce/lib',f'-L{sdk}/portlibs/switch2/lib','-lkaihen','-lounce_core' if a.allocator=='newlib' else '-lnx','-Wl,--gc-sections',f'-Wl,-Map,{mapfile}','-o',elf])
+        compat_obj=out/'compat_core.o'
+        run([cc,'-c','-O2','-fPIE','-mcpu=cortex-a78c+crypto','-mtp=soft','-ffunction-sections','-fdata-sections','-D__SWITCH__','-D__SWITCH2__','-DZSTD_DISABLE_ASM','-DXXH_NAMESPACE=ZSTD_','-Wno-format-truncation',f'-isystem',f'{sdk}/libounce/include',f'-I{zstd_dir.as_posix()}',f'-I{(sw1_out/"menu/source").as_posix()}',sw1_out/'menu/source/compat_core.c','-o',compat_obj])
+        zstd_objs=[]
+        zstd_files=[
+            'common/entropy_common.c','common/error_private.c','common/fse_decompress.c','common/zstd_common.c','common/xxhash.c','common/debug.c',
+            'decompress/huf_decompress.c','decompress/zstd_ddict.c','decompress/zstd_decompress.c','decompress/zstd_decompress_block.c',
+            'compress/fse_compress.c','compress/hist.c','compress/huf_compress.c','compress/zstd_compress.c',
+            'compress/zstd_compress_literals.c','compress/zstd_compress_sequences.c','compress/zstd_compress_superblock.c',
+            'compress/zstd_double_fast.c','compress/zstd_fast.c','compress/zstd_lazy.c','compress/zstd_ldm.c','compress/zstd_opt.c','compress/zstd_preSplit.c',
+        ]
+        for zrel in zstd_files:
+            zobj=out/('zstd_'+zrel.replace('/','_')+'.o')
+            run([cc,'-c','-O2','-fPIE','-mcpu=cortex-a78c+crypto','-mtp=soft','-ffunction-sections','-fdata-sections','-DZSTD_DISABLE_ASM','-DXXH_NAMESPACE=ZSTD_',f'-I{zstd_dir.as_posix()}',f'-I{(zstd_dir/"common").as_posix()}',zstd_dir/zrel,'-o',zobj])
+            zstd_objs.append(zobj)
+        run([a.compiler,*flags,*common,'src/program.cpp','src/cache.cpp','src/loader_probe.cpp','src/gui_switch.cpp','src/launch_trace.cpp','src/update.cpp','src/http.cpp','src/https_switch.cpp','src/layout.cpp',*zstd_objs,compat_obj,zbic_obj,lfs_obj,obj,f'-L{sdk}/libounce/lib',f'-L{sdk}/portlibs/switch2/lib','-lkaihen','-lounce_core' if a.allocator=='newlib' else '-lnx','-Wl,--gc-sections',f'-Wl,-Map,{mapfile}','-o',elf])
         map_text=mapfile.read_text(errors='replace')
         if a.allocator=='newlib' and ('libounce_core.a' not in map_text or 'malloc_init.o' in map_text or '__mi_theap_default' in map_text):
             raise RuntimeError('Frontend allocator does not match requested newlib baseline')

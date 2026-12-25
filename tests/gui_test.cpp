@@ -48,11 +48,12 @@ int main(int argc,char** argv){
     keys={};keys.zr=true;betaMenu.update(keys);assert(Flow::ReadSettings(Flow::kMenuCfg)["library_filter"]=="folder");
     keys={};keys.zr=true;betaMenu.update(keys);assert(Flow::ReadSettings(Flow::kMenuCfg)["library_filter"]=="extracted");
     keys={};keys.zr=true;betaMenu.update(keys);assert(Flow::ReadSettings(Flow::kMenuCfg)["library_filter"]=="all");
-    keys={};keys.l=true;betaMenu.update(keys);keys={};keys.up=true;betaMenu.update(keys);keys={};keys.up=true;betaMenu.update(keys);keys={};keys.right=true;betaMenu.update(keys);keys={};keys.right=true;betaMenu.update(keys);assert(betaMenu.game_language_code()=="es-419");keys={};keys.b=true;betaMenu.update(keys);
+    keys={};keys.l=true;betaMenu.update(keys);keys={};keys.up=true;betaMenu.update(keys);keys={};keys.up=true;betaMenu.update(keys);keys={};keys.up=true;betaMenu.update(keys);keys={};keys.right=true;betaMenu.update(keys);keys={};keys.right=true;betaMenu.update(keys);assert(betaMenu.game_language_code()=="es-419");keys={};keys.b=true;betaMenu.update(keys);
     assert(Flow::ReadSettings(Flow::kMenuCfg)["game_language"]=="es-419");
     nlauncher::Menu langReload;langReload.start();assert(langReload.game_language_code()=="es-419");assert(!langReload.allow_exploit_manual());
-    keys={};keys.l=true;langReload.update(keys);keys={};keys.up=true;langReload.update(keys);keys={};keys.a=true;langReload.update(keys);assert(langReload.allow_exploit_manual());assert(Flow::ReadSettings(Flow::kMenuCfg)["allow_exploit_donors"]=="1");keys={};keys.b=true;langReload.update(keys);
-    keys={};keys.l=true;langReload.update(keys);keys={};keys.up=true;langReload.update(keys);keys={};keys.a=true;langReload.update(keys);assert(!langReload.allow_exploit_manual());assert(Flow::ReadSettings(Flow::kMenuCfg)["allow_exploit_donors"]=="0");keys={};keys.b=true;langReload.update(keys);
+    keys={};keys.l=true;langReload.update(keys);keys={};keys.up=true;langReload.update(keys);keys={};keys.up=true;langReload.update(keys);keys={};keys.a=true;langReload.update(keys);assert(langReload.allow_exploit_manual());assert(Flow::ReadSettings(Flow::kMenuCfg)["allow_exploit_donors"]=="1");keys={};keys.b=true;langReload.update(keys);
+    keys={};keys.l=true;langReload.update(keys);keys={};keys.up=true;langReload.update(keys);keys={};keys.up=true;langReload.update(keys);keys={};keys.a=true;langReload.update(keys);assert(!langReload.allow_exploit_manual());assert(Flow::ReadSettings(Flow::kMenuCfg)["allow_exploit_donors"]=="0");keys={};keys.b=true;langReload.update(keys);
+    keys={};keys.l=true;langReload.update(keys);keys={};keys.up=true;langReload.update(keys);keys={};keys.a=true;assert(langReload.update(keys).action==nlauncher::Action::ExtractCompat);
     enabled.report("Auto","",true);enabled.finish_auto_check(false);assert(enabled.in_library()&&!enabled.busy());
     assert(!Flow::Exists(games[0].Folder()+"/debug"));
     keys={};keys.y=true;enabled.update(keys);for(int i=0;i<8;++i){keys={};keys.down=true;enabled.update(keys);}keys={};keys.a=true;enabled.update(keys);assert(Flow::Exists(games[0].Folder()+"/debug"));
@@ -121,6 +122,37 @@ int main(int argc,char** argv){
         hit(&K::a);hit(&K::a);hit(&K::a);      // Open restore confirmation -> confirm with A -> dismiss message
         assert(!std::filesystem::exists(custom_dest)&&std::filesystem::exists(orig_cache));
         std::filesystem::remove(sample_ok);std::filesystem::remove(sample_bad);
+    }
+    // Switch 1 opt-in direct boot: defaults to LayeredFS (LaunchSw1), toggles to LaunchSw1Direct via Y -> row 10, persists in game.cfg.
+    {
+        const std::string sw1_id="0100deadbeef0000";
+        const auto gdir=std::filesystem::u8path(Flow::OnCard(std::string(Flow::kHome)+"/"+sw1_id+"/game"));
+        std::filesystem::create_directories(gdir/"exefs");
+        {std::ofstream(gdir/"info.txt")<<"title_id=0100deadbeef0000\ntitle=Synthetic SW1\nversion=1.0.0\nkind=1\naspace=3\n";}
+        {std::ofstream(gdir/"exefs/main",std::ios::binary)<<"NSO0";}
+        {std::ofstream(gdir/"romfs.bin",std::ios::binary)<<"IVFC";}
+        auto sw_cfg=Flow::ReadSettings(Flow::kMenuCfg);const auto kept_sw=sw_cfg;
+        sw_cfg["library_filter"]="extracted";Flow::WriteSettings(Flow::kMenuCfg,sw_cfg);
+        nlauncher::Menu sm;sm.start();
+        nlauncher::Keys one;one.a=true;
+        assert(sm.update(one).action==nlauncher::Action::LaunchSw1);
+        one={};one.y=true;sm.update(one);
+        for(int i=0;i<10;++i){one={};one.down=true;sm.update(one);}
+        one={};one.a=true;sm.update(one); // enable sw1_direct -> shows info message
+        sm.draw(canvas);
+        one={};one.a=true;sm.update(one); // dismiss info message
+        assert(Flow::ReadSettings(std::string(Flow::kHome)+"/"+sw1_id+"/game.cfg")["sw1_direct"]=="1");
+        one={};one.a=true;
+        assert(sm.update(one).action==nlauncher::Action::LaunchSw1Direct);
+        one={};one.y=true;sm.update(one);
+        for(int i=0;i<10;++i){one={};one.down=true;sm.update(one);}
+        one={};one.a=true;sm.update(one); // disable sw1_direct
+        one={};one.b=true;sm.update(one);
+        assert(Flow::ReadSettings(std::string(Flow::kHome)+"/"+sw1_id+"/game.cfg")["sw1_direct"].empty());
+        one={};one.a=true;
+        assert(sm.update(one).action==nlauncher::Action::LaunchSw1);
+        Flow::WriteSettings(Flow::kMenuCfg,kept_sw);
+        std::filesystem::remove_all(gdir.parent_path());
     }
     nlauncher::Repeat held;assert(held.step(true,true,1000)&&!held.step(false,true,1349)&&held.step(false,true,1350)&&!held.step(false,true,1400)&&held.step(false,true,1430));
     assert(!held.step(false,false,1500)&&!held.step(false,true,9000));

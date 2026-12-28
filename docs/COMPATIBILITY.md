@@ -91,3 +91,4 @@ Optional per-game boot mode (**`Y → Game options → Boot mode: Direct 64-bit 
 | **Winx Club - Moonlight Quest** | SW1 · Direct 64-bit | Working | 0.0.51 | Validated on console (opened via hbmenu over *Pokémon Legends: Arceus*). |
 | **It Takes Two** | SW1 · Direct 64-bit | Working | 0.0.51 | Validated on console (opened via hbmenu over *Pokémon Legends: Arceus*). |
 | **Pokémon Legends: Z-A (Switch 1)** | SW1 · Direct 64-bit | Working | 0.0.51 | Validated on console (opened via hbmenu over *Pokémon Legends: Arceus*). |
+| **Kingdom Hearts HD 1.5+2.5 ReMIX** | SW1 · Direct 64-bit | Not working yet (multi-program) | 0.0.52 | Collection menu boots cleanly and creates save data, but selecting any title calls `nn::oe::ExecuteProgram` to switch to another internal program NCA (6 programs total), which is not supported yet by the Switch 2 homebrew loader. |

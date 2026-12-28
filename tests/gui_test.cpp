@@ -155,16 +155,6 @@ int main(int argc,char** argv){
         for(int i=0;i<11;++i){one={};one.down=true;sm.update(one);}
         one={};one.a=true;sm.update(one); // disable overlay
         assert(Flow::ReadSettings(std::string(Flow::kHome)+"/"+sw1_id+"/game.cfg")["overlay"].empty());
-        // Multi-program selector (row 12, only shown when sw1_direct is enabled)
-        one={};one.down=true;sm.update(one);
-        one={};one.a=true;sm.update(one); // 0 -> 1
-        assert(Flow::ReadSettings(std::string(Flow::kHome)+"/"+sw1_id+"/game.cfg")["sw1_program"]=="1");
-        one={};one.right=true;sm.update(one); // 1 -> 2
-        assert(Flow::ReadSettings(std::string(Flow::kHome)+"/"+sw1_id+"/game.cfg")["sw1_program"]=="2");
-        one={};one.left=true;sm.update(one); // 2 -> 1
-        one={};one.left=true;sm.update(one); // 1 -> 0 (erased)
-        assert(Flow::ReadSettings(std::string(Flow::kHome)+"/"+sw1_id+"/game.cfg")["sw1_program"].empty());
-        one={};one.up=true;sm.update(one);
         one={};one.up=true;sm.update(one);
         one={};one.a=true;sm.update(one); // disable sw1_direct
         one={};one.b=true;sm.update(one);

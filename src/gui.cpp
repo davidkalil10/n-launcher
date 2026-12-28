@@ -192,6 +192,13 @@ bool dlc_is_off(const Flow::Game& g){return !g.id.empty()&&game_settings(g)["dlc
 bool sw1_direct_supported(const Flow::Game& g){return g.is_switch1&&(g.format=="nsp"||g.format=="xci"||g.format=="sw1");}
 bool sw1_direct_enabled(const Flow::Game& g){return sw1_direct_supported(g)&&!g.id.empty()&&game_settings(g)["sw1_direct"]=="1";}
 bool sw1_overlay_enabled(const Flow::Game& g){return !g.id.empty()&&game_settings(g)["overlay"]=="on";}
+int sw1_program_index(const Flow::Game& g){
+    if(g.id.empty())return 0;
+    const std::string v=game_settings(g)["sw1_program"];
+    if(v.empty())return 0;
+    const unsigned long n=std::strtoul(v.c_str(),nullptr,10);
+    return n<=15?int(n):0;
+}
 bool compat_modules_ready(){
     auto has_all=[](const std::string& dir){
         return Flow::Exists(dir+"/compat0.nso.zst")&&Flow::Exists(dir+"/compat1.nso.zst")&&Flow::Exists(dir+"/compat2.nso.zst");
@@ -792,10 +799,18 @@ Request Menu::update(Keys k){
     }
     if(screen==Screen::Options){
         if(k.b){screen=Screen::Library;return {};}
-        const int max_row=(!games.empty()&&games[selected].is_switch1&&games[selected].format!="nup")?(opt_sw1_direct?11:10):9;
+        const int max_row=(!games.empty()&&games[selected].is_switch1&&games[selected].format!="nup")?(opt_sw1_direct?12:10):9;
         if(cursor>max_row)cursor=max_row;
         if(k.up&&cursor>0)--cursor;
         if(k.down&&cursor<max_row)++cursor;
+        if((k.left||k.right)&&!games.empty()&&games[selected].is_switch1&&games[selected].format!="nup"&&opt_sw1_direct&&cursor==12&&!games[selected].id.empty()){
+            opt_sw1_program=(opt_sw1_program+(k.left?7:1))%8;
+            auto cfg=game_settings(games[selected]);
+            if(opt_sw1_program>0)cfg["sw1_program"]=std::to_string(opt_sw1_program);
+            else cfg.erase("sw1_program");
+            Flow::WriteSettings(games[selected].Folder()+"/game.cfg",cfg);
+            return {};
+        }
         if(k.a){
             auto& g=games[selected];
             auto handle_mods=[&]()->Request{
@@ -901,6 +916,14 @@ Request Menu::update(Keys k){
                     }
                     return {};
                 }
+                if(cursor==12&&opt_sw1_direct&&g.format!="nup"&&!g.id.empty()){
+                    opt_sw1_program=(opt_sw1_program+1)%8;
+                    auto cfg=game_settings(g);
+                    if(opt_sw1_program>0)cfg["sw1_program"]=std::to_string(opt_sw1_program);
+                    else cfg.erase("sw1_program");
+                    Flow::WriteSettings(g.Folder()+"/game.cfg",cfg);
+                    return {};
+                }
                 screen=Screen::Library;return {};
             }
             if(cursor==0){open_memory();return {};}
@@ -982,9 +1005,10 @@ Request Menu::update(Keys k){
             opt_sd_saves=opt_standin&&(gcfg["sd_saves"]!="0");
             opt_sw1_direct=sw1_direct_enabled(g);
             opt_sw1_overlay=sw1_overlay_enabled(g);
+            opt_sw1_program=sw1_program_index(g);
             const unsigned long gm=gcfg["gpu_mb"].empty()?0ul:std::strtoul(gcfg["gpu_mb"].c_str(),nullptr,10);
             opt_gpu_mb=(gm>=32&&gm<=512)?static_cast<unsigned>(gm):0u;
-        }else{opt_standin=true;opt_sd_saves=true;opt_sw1_direct=false;opt_sw1_overlay=false;opt_gpu_mb=0;}
+        }else{opt_standin=true;opt_sd_saves=true;opt_sw1_direct=false;opt_sw1_overlay=false;opt_sw1_program=0;opt_gpu_mb=0;}
         opt_debug_log=!g.id.empty()&&Flow::Exists(g.Folder()+"/debug");
     }
     if(k.a){
@@ -1173,8 +1197,8 @@ void Menu::draw(Canvas& canvas){
                 }
             }
             text(c,270,175,tr("Opções do jogo","Game options"),28);text(c,270,210,fit(sub,730,18),18,muted);
-            std::string row_str[12];
-            const int nrows=(g.is_switch1&&g.format!="nup")?(opt_sw1_direct?12:11):10;
+            std::string row_str[13];
+            const int nrows=(g.is_switch1&&g.format!="nup")?(opt_sw1_direct?13:11):10;
             int active_mods=0;
             for(const auto& m:mod_entries)if(m.enabled)++active_mods;
             const std::string mods_row=!mod_entries.empty()
@@ -1227,6 +1251,9 @@ void Menu::draw(Canvas& canvas){
                         row_str[11]=opt_sw1_overlay
                             ?tr("Overlay in-game (+ e − 2s): Ligado","In-game overlay (+ & − 2s): On")
                             :tr("Overlay in-game (+ e − 2s): Desligado [padrão]","In-game overlay (+ & − 2s): Off [default]");
+                        row_str[12]=opt_sw1_program==0
+                            ?tr("Programa (multi-jogo): 0 (Padrão / Menu)","Program (multi-game): 0 (Default / Menu)")
+                            :(std::string(tr("Programa (multi-jogo): #","Program (multi-game): #"))+std::to_string(opt_sw1_program)+tr(" (sub-jogo · ←/→)"," (sub-game · ←/→)"));
                     }
                 }
             }else{
@@ -1243,11 +1270,11 @@ void Menu::draw(Canvas& canvas){
                     :tr("Log detalhado (debug): Desligado","Detailed debug log: Off");
                 row_str[9]=cover_row;
             }
-            const int rstep=nrows>11?27:(nrows>10?29:(nrows>9?32:(nrows>8?35:39)));
-            const int rh=nrows>11?24:(nrows>10?26:(nrows>9?29:(nrows>8?31:34)));
-            const int rty=nrows>11?17:(nrows>10?18:(nrows>9?20:(nrows>8?21:23)));
-            const int rtop=nrows>11?214:(nrows>10?216:(nrows>9?218:(nrows>8?222:226)));
-            const int rfs=nrows>11?14:(nrows>10?15:(nrows>8?16:17));
+            const int rstep=nrows>12?25:(nrows>11?27:(nrows>10?29:(nrows>9?32:(nrows>8?35:39))));
+            const int rh=nrows>12?23:(nrows>11?24:(nrows>10?26:(nrows>9?29:(nrows>8?31:34))));
+            const int rty=nrows>12?16:(nrows>11?17:(nrows>10?18:(nrows>9?20:(nrows>8?21:23))));
+            const int rtop=nrows>12?214:(nrows>11?214:(nrows>10?216:(nrows>9?218:(nrows>8?222:226))));
+            const int rfs=nrows>12?14:(nrows>11?14:(nrows>10?15:(nrows>8?16:17)));
             for(int i=0;i<nrows;++i){int y=rtop+i*rstep;c.FillRoundRect(265,y,750,rh,9,cursor==i?MakeColor(36,72,69):bg);text(c,284,y+rty,fit(row_str[i],710,rfs),rfs,cursor==i?accent:white);}
             text(c,272,564,tr("A  Selecionar   ·   B  Voltar","A  Select   ·   B  Back"),18,muted);
         }else if(screen==Screen::Mods){

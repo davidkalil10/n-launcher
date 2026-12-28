@@ -485,7 +485,14 @@ int main(int argc,char** argv){
                         ?Flow::OnCard(job->request.path)
                         :("sdmc:/switch/n-launcher/"+job->request.id+"/game");
                     auto q=[](const std::string& s){return "\""+s+"\"";};
-                    const std::string args=q(loader)+" "+q(target)+" "+q("menu="+menu_path)+" "+q(std::string("by=N-Launcher-")+NX2LINK_VERSION);
+                    std::string args=q(loader)+" "+q(target)+" "+q("menu="+menu_path)+" "+q(std::string("by=N-Launcher-")+NX2LINK_VERSION);
+                    if(!job->request.id.empty()){
+                        auto dcfg=Flow::ReadSettings(std::string(Flow::kHome)+"/"+job->request.id+"/game.cfg");
+                        if(!dcfg["sw1_program"].empty()){
+                            const unsigned long pi=std::strtoul(dcfg["sw1_program"].c_str(),nullptr,10);
+                            if(pi>0&&pi<=15)args+=" "+q("program="+std::to_string(pi));
+                        }
+                    }
                     launch_trace("handoff.sw1direct.begin",loader);
                     const auto next_rc=envSetNextLoad(loader.c_str(),args.c_str());
                     launch_trace("handoff.sw1direct.result",std::to_string(next_rc));

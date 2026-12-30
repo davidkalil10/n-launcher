@@ -146,7 +146,7 @@ Inventory inspect(const Input& in) {
     range(pool,pool_size,length);
     if(pool<cursor) fail("String pool overlaps TOC tables");
     const auto declared=le(h.data()+0x40,8), blob=le(h.data()+0x38,8);
-    if(declared!=in.size() || blob<at+length || blob>in.size()) fail("Container size/blob offset mismatch (missing final part?)");
+    if(declared!=in.size() || blob<0x80 || blob>in.size() || (blob>=at && blob<at+length)) fail("Container size/blob offset mismatch (missing final part?)");
     Inventory result{dirs,files,{}};
     for(uint64_t i=0;i<count;++i) {
         const auto* p=toc.data()+0x30+i*0x40;

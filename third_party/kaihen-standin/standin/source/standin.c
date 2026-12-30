@@ -757,6 +757,57 @@ __attribute__((noinline)) static int cacheCreateTry(u8* m, u64 size, int user_bu
     return 1;
 }
 
+// ---- game language override (N Launcher addition) --------------------------
+// Configured by the launcher with a Horizon OS language code (e.g. "pt-BR", "es-419", "es").
+// Empty code[0] == 0 leaves the console's own language untouched.
+// Intercepts IApplicationFunctions::GetDesiredLanguage (cmd 21) and ISettingsServer::GetLanguageCode (cmd 0)
+// on the response path only when the kernel returned one of Horizon OS's 18 official 8-byte language codes,
+// eliminating any risk of colliding with unrelated services sharing cmd 0 or cmd 21.
+__attribute__((used, visibility("hidden"))) volatile struct {
+    char magic[16];
+    char code[8];
+} standinLang = {"NX2STANDIN-LNG1", {0}};
+
+static int langRequestMatch(u8* m, u64 size, int user_buffer) {
+    if (!standinLang.code[0]) return 0;
+    const u32 type = rd32(m) & 0xFFFF;
+    if ((type != 4 && type != 6) || (rd32(m) >> 16) || (rd32(m + 4) >> 31)) return 0;
+    HipcParsedRequest req = hipcParseRequest(m);
+    const u8* d = saveData(m, &req);
+    const u8* end = (const u8*)req.data.data_words + 4 * req.meta.num_data_words;
+    if (end > m + (user_buffer ? size : 0x100) || d + 16 > end) return 0;
+    if (rd32(d) == SFCI) {
+        const u32 cmd = rd32(d + 8);
+        return (cmd == 21 || cmd == 0) && d + 32 >= end;
+    }
+    if (d[0] == 1 && !d[1] && (d[2] | d[3] << 8) == 0x10 && d + 32 <= end && rd32(d + 16) == SFCI) {
+        const u32 cmd = rd32(d + 24);
+        return cmd == 21 || cmd == 0;
+    }
+    return 0;
+}
+
+static int langCodeKnown(const u8* p) {
+    static const char codes[18][8] = {
+        "ja", "en-US", "fr", "de", "it", "es", "zh-CN", "ko", "nl",
+        "pt", "ru", "zh-TW", "en-GB", "fr-CA", "es-419", "zh-Hans", "zh-Hant", "pt-BR",
+    };
+    for (u32 i = 0; i < 18; i++) {
+        u32 same = 1;
+        for (u32 k = 0; k < 8 && same; k++) same = (p[k] == (u8)codes[i][k]);
+        if (same) return 1;
+    }
+    return 0;
+}
+
+static void langAnswerOverride(u8* m, u64 size, int user_buffer) {
+    u8* o = (u8*)payload(m, "SFCO");
+    const u64 limit = user_buffer ? size : 0x100;
+    if (!o || o + 24 > m + limit || rd32(o + 8) != 0) return;
+    if (!langCodeKnown(o + 16)) return;
+    for (u32 k = 0; k < 8; k++) o[16 + k] = (u8)standinLang.code[k];
+}
+
 // ---- the game's add-on content on the SD card (N Launcher addition) ----------
 // A game asks the add-on content service (aoc:u) which of its add-on content there is, then opens each one's data with the
 // file system's OpenDataStorageByDataId (fsp-srv 202; its id: the game's + 0x1000 + its index) and reads it as a storage. Run
@@ -1422,7 +1473,11 @@ __attribute__((visibility("hidden"))) void standinSvc(u64* r, u32 n) {
         else if (savesTry(tls(), 0x100, h, 0, &saved)) r[0] = saved;
         else if (aocTry(tls(), 0x100, h, 0, &saved)) r[0] = saved;
         else if (cacheCreateTry(tls(), 0x100, 0, &saved)) r[0] = saved;
-        else r[0] = sendReal(tls(), 0x100, h, 0);
+        else {
+            const int want_lang = langRequestMatch(tls(), 0x100, 0);
+            r[0] = sendReal(tls(), 0x100, h, 0);
+            if (want_lang && r[0] == 0) langAnswerOverride(tls(), 0x100, 0);
+        }
         if (logging) logPost(&pre, h, (u32)r[0], tls());
         return;
     }
@@ -1437,7 +1492,11 @@ __attribute__((visibility("hidden"))) void standinSvc(u64* r, u32 n) {
         else if (r[1] >= 0x100 && savesTry(m, r[1], h, 1, &saved)) r[0] = saved;
         else if (r[1] >= 0x100 && aocTry(m, r[1], h, 1, &saved)) r[0] = saved;
         else if (r[1] >= 0x100 && cacheCreateTry(m, r[1], 1, &saved)) r[0] = saved;
-        else r[0] = sendReal(m, r[1], h, 1);
+        else {
+            const int want_lang = r[1] >= 0x100 && langRequestMatch(m, r[1], 1);
+            r[0] = sendReal(m, r[1], h, 1);
+            if (want_lang && r[0] == 0) langAnswerOverride(m, r[1], 1);
+        }
         if (logging) logPost(&pre, h, (u32)r[0], m);
         return;
     }

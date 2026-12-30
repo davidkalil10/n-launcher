@@ -511,6 +511,7 @@ int main(int argc,char** argv){
                     lg.journal=job->sw1_info.journal_size;
                     lg.mode=0;lg.chosen=0;lg.self=0;lg.warned=1;lg.bits_ok=1;
                     lg.whole=1;lg.self_saves=nullptr;lg.card_save=0;lg.ngc=0;lg.standin=1;lg.sdsaves=1;lg.svc_ok=1;
+                    std::string sw1_lang=menu.game_language_code();
                     std::string sw1_mods_base=job->sw1_data+"/mods";
                     std::string sw1_mods_arg;
                     bool mods_on=true;
@@ -533,7 +534,9 @@ int main(int argc,char** argv){
                             const unsigned long gm=std::strtoul(dcfg["gpu_mb"].c_str(),nullptr,10);
                             if(gm>=32&&gm<=512)lg.gpu_mb=static_cast<unsigned>(gm);
                         }
+                        if(!dcfg["language"].empty())sw1_lang=dcfg["language"];
                     }
+                    lg.lang=sw1_lang.empty()?nullptr:sw1_lang.c_str();
                     {
                         std::error_code mec;
                         if(has_mods_enabled){

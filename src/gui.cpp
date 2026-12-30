@@ -1109,7 +1109,7 @@ void Menu::draw(Canvas& canvas){
                 tr("Canal de atualização","Update channel"),
                 tr("Filtro da biblioteca","Library filter"),
                 tr("Exibição da biblioteca","Library view"),
-                tr("Idioma dos jogos (Switch 2)","Game language (Switch 2)"),
+                tr("Idioma dos jogos (SW1 & SW2)","Game language (SW1 & SW2)"),
                 tr("Doador manual de exploit (SW1)","Manual exploit donor (SW1)"),
                 tr("Módulos compat SW1 (Boot direto)","SW1 compat modules (Direct boot)")
             };
@@ -1147,8 +1147,8 @@ void Menu::draw(Canvas& canvas){
                 ?tr("Cartões mostra os detalhes de cada jogo, Capas mostra mais jogos de uma vez, e Lista dá mais espaço aos títulos longos (atalho: ZL na biblioteca).",
                     "Cards shows each game's details, Covers fits more games on screen, and List gives long titles more room (shortcut: ZL in library).")
                 :settings_cursor==5
-                ?tr("Força o idioma informado aos jogos Switch 2 (.nup) mesmo com o console em inglês (ex.: CivSwitch). Sistema mantém o idioma padrão do console.",
-                    "Overrides the language reported to Switch 2 (.nup) games even when the console is in English (e.g., CivSwitch). System keeps the console default.")
+                ?tr("Força o idioma informado aos jogos (Switch 1 e Switch 2, únicos ou split) mesmo com o console em outro idioma. Sistema mantém o idioma padrão do console.",
+                    "Overrides the language reported to games (Switch 1 and Switch 2, single or split) even when the console is set to another language. System keeps the console default.")
                 :settings_cursor==6
                 ?tr("Permite listar jogos de exploit (Civ VII, SmileBASIC 4, Seedsow) na escolha MANUAL de doador. Nunca são usados no automático. Risco de afetar o desbloqueio!",
                     "Allows exploit titles (Civ VII, SmileBASIC 4, Seedsow) in MANUAL donor selection. Never used automatically. Risk of affecting your exploit save!")

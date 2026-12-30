@@ -768,12 +768,12 @@ __attribute__((used, visibility("hidden"))) volatile struct {
     char code[8];
 } standinLang = {"NX2STANDIN-LNG1", {0}};
 
-static int langRequestMatch(const u8* m, u64 size, int user_buffer) {
+static int langRequestMatch(u8* m, u64 size, int user_buffer) {
     if (!standinLang.code[0]) return 0;
     const u32 type = rd32(m) & 0xFFFF;
     if ((type != 4 && type != 6) || (rd32(m) >> 16) || (rd32(m + 4) >> 31)) return 0;
     HipcParsedRequest req = hipcParseRequest(m);
-    const u8* d = saveData((u8*)m, &req);
+    const u8* d = saveData(m, &req);
     const u8* end = (const u8*)req.data.data_words + 4 * req.meta.num_data_words;
     if (end > m + (user_buffer ? size : 0x100) || d + 16 > end) return 0;
     if (rd32(d) == SFCI) {

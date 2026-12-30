@@ -948,7 +948,7 @@ static void testLanguageOverride(void) {
     answer_tipc = 0; answer_handle = 0; answer_result = 0;
     // "en-US\0\0\0" -> low 4 bytes "en-U" (0x552d6e65), high byte 'S' (0x53)
     answer_word = 0x552d6e65u;
-    requestFull(tls_buf, 4, 21, 0, 0, NULL, 0, NULL, NULL, 0);
+    requestFull(tls_buf, 4, 0, 0, 21, NULL, 0, NULL, NULL, 0);
     send21(0x4001);
     const u8* o = payload(tls_buf, "SFCO");
     CHECK(o && rd32(o + 8) == 0 && rd32(o + 16) == 0x552d6e65u);
@@ -957,20 +957,20 @@ static void testLanguageOverride(void) {
     const char want[8] = "pt-BR";
     for (u32 k = 0; k < 8; k++) standinLang.code[k] = want[k];
     answer_word = 0x0000616au;  // "ja"
-    requestFull(tls_buf, 4, 21, 0, 0, NULL, 0, NULL, NULL, 0);
+    requestFull(tls_buf, 4, 0, 0, 21, NULL, 0, NULL, NULL, 0);
     send21(0x4001);
     o = payload(tls_buf, "SFCO");
     CHECK(o && rd32(o + 8) == 0 && !memcmp(o + 16, "pt-BR\0\0\0", 8));
 
     // 3. Domain cmd 0 (ISettingsServer::GetLanguageCode) returning "ja" is overridden to "pt-BR".
-    requestFull(tls_buf, 4, 0, 1, 7, NULL, 0, NULL, NULL, 0);
+    requestFull(tls_buf, 4, 1, 7, 0, NULL, 0, NULL, NULL, 0);
     send21(0x4002);
     o = payload(tls_buf, "SFCO");
     CHECK(o && rd32(o + 8) == 0 && !memcmp(o + 16, "pt-BR\0\0\0", 8));
 
     // 4. Unrelated service cmd 21 returning an arbitrary non-language integer is preserved untouched.
     answer_word = 0x12345678u;
-    requestFull(tls_buf, 4, 21, 0, 0, NULL, 0, NULL, NULL, 0);
+    requestFull(tls_buf, 4, 0, 0, 21, NULL, 0, NULL, NULL, 0);
     send21(0x4003);
     o = payload(tls_buf, "SFCO");
     CHECK(o && rd32(o + 8) == 0 && rd32(o + 16) == 0x12345678u);

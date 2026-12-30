@@ -9,8 +9,8 @@ Nintendo Switch 2 homebrew for preparing and launching **Switch 2 NUP** backups 
 
 ## Current status
 
-- **In-app updates:** automatic startup checks and in-console installation through `0.0.52` have been validated. Game data, memory profiles and saves are preserved.
-- **Switch 2 NUP features:** supports raw, Zstd, **LZ4B** (streaming 64 KiB block-compressed codec 2), and **ZBIC** NSOs (up to `1024 MiB` per module), multi-base NUPs, `aoc:u` DLC isolation, unified **Multi-Mod Manager** (`mods/<ModName>/romfs/` + `exefs/*.ips`/`*.ips32`), per-game memory/GPU overrides (`<folder>/told`), and automatic built-in fixes (e.g. *Kirby and the Forgotten Land SW2*, *Hyrule Warriors: Age of Imprisonment*, and *ELDEN RING Tarnished Edition*).
+- **In-app updates:** automatic startup checks and in-console installation through `0.0.53` have been validated. Game data, memory profiles and saves are preserved.
+- **Switch 2 NUP features:** supports raw, Zstd, **LZ4B** (streaming 64 KiB block-compressed codec 2), and **ZBIC** NSOs (up to `1024 MiB` per module), both leading-TOC and trailing-TOC NUP containers, multi-base NUPs, `aoc:u` DLC isolation, unified **Multi-Mod Manager** (`mods/<ModName>/romfs/` + `exefs/*.ips`/`*.ips32`), per-game memory/GPU overrides (`<folder>/told`), and automatic built-in fixes (e.g. *Kirby and the Forgotten Land SW2*, *Hyrule Warriors: Age of Imprisonment*, and *ELDEN RING Tarnished Edition*).
 - **Switch 1 NSP/XCI/NSZ/NUP support:** Switch 1 `.nsp`, `.xci`, `.nsz` (using your `prod.keys`) and `01...` `.nup` dumps (no `prod.keys` needed) — single-file or split `00`/`01`/`02`… — can be extracted on-console (including NCA compression-layer RomFS decompression and SD-backed DLC packages) and launched via **official kaiHEN `20261201.1+` LayeredFS** (default; direct SD saves & device saves via embedded `standin.nso`, automatic donor startup-logo dismissal, pre-launch `lfs-save.bak` backup, and FAT32 split `romfs.bin` support). For **64-bit `.nsp`/`.xci`** titles, an **opt-in Direct 64-bit Boot (no extraction, no LayeredFS donor)** mode is also available per game under **`Y → Game options → Boot mode`**, powered by a dedicated `n-launcher-sw1.nro` loader (`nx2-flow v0.9.2`) and a built-in Switch 1 `compat` extractor (`L → Settings → SW1 compat modules`).
 - **Compatibility note:** Compatibility and validation results apply to the individual titles, host titles and features tested.
 
@@ -57,7 +57,7 @@ The application interface supports **Português** and **English**, switchable an
 | **A — Play** | Verify and prepare the required data, then start the generic loader. |
 | **Y — Options** | Open per-game memory/GPU settings (Switch 2 NUP), toggle **Direct loader ↔ LayeredFS** (Switch 2 NUP) or **LayeredFS ↔ Direct 64-bit boot** + optional **In-game overlay (+ & − 2s)** (Switch 1 `.nsp`/`.xci`), manage **Mods** (`romfs/` + `exefs/*.ips`/`*.ips32`), set or restore **Custom game covers** (`.jpg`/`.png`), choose the LayeredFS donor host & `Stand-in` mode (Switch 1), prepare without launching, inspect a file or view logs. |
 | **X — Refresh** | Refresh the library. |
-| **L — App settings** | Toggle startup update checks, switch language (Português / English), opt into the **Test (Beta)** update channel, or extract **Switch 1 `compat` modules** for Direct 64-bit boot. |
+| **L — App settings** | Toggle startup update checks, switch language (Português / English), set **Game language (SW1 & SW2)** for all Switch 1 (Direct Boot & LayeredFS) and Switch 2 titles, opt into the **Test (Beta)** update channel, or extract **Switch 1 `compat` modules** for Direct 64-bit boot. |
 | **R — Updates** | Check for and install public N Launcher releases. |
 | **+ — Exit** | Exit to hbmenu. |
 

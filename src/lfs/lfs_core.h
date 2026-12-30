@@ -555,7 +555,7 @@ static const char *standin_allowed(const char *allowed, const char *game, char *
 // aoc_off: the game's DLC turned off in the menu: the module is told the game's id and none, and answers that it has none.
 // Returns 0 when the module wasn't put in, 1 when it was, 2 when it was and it serves the saves from the card.
 static int standin_in(const char *at, const char *nso, const char *allowed, const char *saves, u64 title, const char *log,
-                      int logo, const char *aoc, int aoc_off) {
+                      int logo, const char *aoc, int aoc_off, const char *lang) {
     static u8 m[0x10000];
     FILE *f = fopen(nso, "rb");
     if (!f) {
@@ -647,6 +647,16 @@ static int standin_in(const char *at, const char *nso, const char *allowed, cons
     else if (aoc_count && !aoc_set) say("the service stand-in on the card can't serve DLC (not N Launcher's build): the game sees none\n");
     else if (aoc_set) say("DLC: %u on the card (%s), served to the game by the stand-in; nothing is installed on the console\n",
                           (unsigned)aoc_count, aoc);
+    static const char lang_magic[16] = "NX2STANDIN-LNG1";
+    int lang_set = 0;
+    for (size_t k = 0; k + 16 + 8 <= size; k++) {
+        if (memcmp(m + k, lang_magic, 16)) continue;
+        memset(m + k + 16, 0, 8);
+        if (lang && lang[0] && strlen(lang) <= 7) memcpy(m + k + 16, lang, strlen(lang)), lang_set = 1;
+        break;
+    }
+    if (lang && lang[0]) say(lang_set ? "language: forced to \"%s\" by the stand-in\n"
+                                      : "language: \"%s\" requested, but the service stand-in on the card doesn't support it\n", lang);
     u32 count = 0;
     memset(list + 8, 0, 192 * 8);
     for (const char *c = allowed ? allowed : ""; *c && count < 192;) {

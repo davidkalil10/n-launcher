@@ -66,7 +66,7 @@ def prepare():
 
     patch('loader/runtime/game.c',
           '            setting_in("sdmc:/nx2-flow/menu.cfg", "language", lang, sizeof lang);',
-          '            setting_in("sdmc:/switch/n-launcher/menu.cfg", "language", lang, sizeof lang);')
+          '            setting_in("sdmc:/switch/n-launcher/menu.cfg", "game_language", lang, sizeof lang);')
 
     # Keep overlay OFF by default (user can still opt in with overlay=on in game.cfg).
     patch('loader/runtime/game.c',
